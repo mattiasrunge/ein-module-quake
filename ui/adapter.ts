@@ -1,9 +1,9 @@
 import { shq } from '@ein/ui/lib';
 import { execCommand } from '@ein/ui/signals';
-import type { GameAdapter, Written } from '@games/adapter';
+import type { GameAdapter } from '@games/adapter';
 import type { Game } from '../lib/api.ts';
 import { startEngine } from './quake/engine.ts';
-import { heardKept, heardWritten, QuakePad } from './quake/pad.tsx';
+import { QuakePad } from './quake/pad.tsx';
 import { startQuake3 } from './quake/quake3.ts';
 
 /**
@@ -22,14 +22,11 @@ export const adapter: GameAdapter<Game> = {
   list: (path) => execCommand<Game[]>(path ? `quake-games ${shq(path)}` : 'quake-games'),
   // A game is listed by its folder, so it can be shared by a link to it.
   shares: true,
-  async start({ game, onKeep, ...options }) {
+  async start({ game, ...options }) {
     if (game.state !== 'installed') throw new Error(`${game.title} is not here yet`);
-    // The keys' drawing (`QuakePad`) shows the binds the game starts with and those it writes.
-    heardKept(game, options.kept);
-    const keep = onKeep && ((written: Written) => (heardWritten(game, written), onKeep(written)));
     // Each engine runs in the module's worker; the menus and the console of Quake and Quake II are
     // worked with the keys, Quake 3's with its pointer too.
-    return game.family === 'quake3' ? await startQuake3({ game, onKeep: keep, ...options }) : await startEngine({ game, onKeep: keep, ...options });
+    return game.family === 'quake3' ? await startQuake3({ game, ...options }) : await startEngine({ game, ...options });
   },
   help: 'The mouse looks and fires, WASD or the arrows move, Space jumps, Shift runs, Escape is the menu, ` the console.',
   // The player's binds on the keyboard and the mouse, which the games page shows where a keyboard

@@ -1,9 +1,5 @@
 import { Box, Text } from '@mantine/core';
-import { homePath } from '@ein/paths';
-import { fileUrl } from '@ein/ui/lib';
-import { currentUser } from '@ein/ui/signals';
-import type { Kept, Written } from '@games/adapter';
-import { useEffect, useSyncExternalStore } from 'react';
+import type { KeptFiles } from '@games/adapter';
 import type { EngineName, Game } from '../../lib/api.ts';
 import { bindsOf, CONFIG, sharedBinds } from './binds.ts';
 
@@ -11,8 +7,8 @@ import { bindsOf, CONFIG, sharedBinds } from './binds.ts';
  * The keyboard and the mouse a Quake game is played with, drawn with the player's binds on them:
  * the keys they move, jump and run with, and what the mouse's buttons and wheel do. The binds are
  * the game's own, which the player changes in its menu, so the drawing only shows them: they are
- * read from the player's configuration in their saves folder of the game, and again each time the
- * game writes it.
+ * read from the player's configuration among their kept files of the game, which the games page
+ * reads again each time the game writes it.
  */
 
 /** The binds of a player who has not played the game yet: the game's default.cfg, with the module's WASD (`engine.ts`, `quake3.ts`) and the binds all games share (`sharedBinds`). */
@@ -53,45 +49,6 @@ const ACTIONS: Record<string, string> = {
 };
 
 const actionOf = (command: string): string => ACTIONS[command.toLowerCase()] ?? command;
-
-/** Each game's configuration, by the game's id: its text, `null` when the player has none yet. */
-const configs = new Map<string, string | null>();
-const loading = new Set<string>();
-const listeners = new Set<() => void>();
-
-const setConfig = (id: string, config: string | null) => {
-  configs.set(id, config);
-  listeners.forEach((listener) => listener());
-};
-
-/** Read the player's configuration of `game` from their saves folder of it (the games module's `~/.quake/<game>`), once a page. */
-function loadConfig(game: Game) {
-  const username = currentUser.value?.username;
-  if (!username || configs.has(game.id) || loading.has(game.id)) return;
-  loading.add(game.id);
-  fetch(fileUrl(`${homePath(username)}/.quake/${game.id}/${CONFIG[game.family]}`))
-    .then(async (response) => response.ok ? await response.text() : null, () => null)
-    .then((config) => setConfig(game.id, config))
-    .finally(() => loading.delete(game.id));
-}
-
-/** The game started with the player's files `kept`: its configuration among them, or none. */
-export function heardKept(game: Game, kept: Kept[]) {
-  const config = kept.find((file) => file.name === CONFIG[game.family]);
-  setConfig(game.id, config ? new TextDecoder().decode(config.data) : null);
-}
-
-/** The game wrote `written`: its configuration among them, the binds the player changed in its menu. */
-export function heardWritten(game: Game, written: Written) {
-  const config = written.files.find((file) => file.name === CONFIG[game.family]);
-  if (config) setConfig(game.id, new TextDecoder().decode(config.data));
-}
-
-/** The player's configuration of `game`, rendering again as the game writes it; undefined while it is read. */
-function useConfig(game: Game): string | null | undefined {
-  useEffect(() => loadConfig(game), [game]);
-  return useSyncExternalStore((listener) => (listeners.add(listener), () => listeners.delete(listener)), () => configs.get(game.id));
-}
 
 /** The command of each key the game plays with: the player's configuration's, or the defaults without one, and the binds all games share as the game is started with them (`sharedBinds`). */
 function bindsFor(family: EngineName, config: string | null | undefined): Map<string, string> {
@@ -212,9 +169,9 @@ function Mouse({ x, y, binds }: { x: number; y: number; binds: Map<string, strin
  * The keys and the mouse `game` is played with, the player's binds on them. An `editable` one, in
  * the Keys dialog, says under it where in the game's menu they are changed.
  */
-export function QuakePad({ game, editable }: { game: Game; editable: boolean }) {
+export function QuakePad({ game, editable, kept }: { game: Game; editable: boolean; kept: KeptFiles }) {
   const family = game.family;
-  const binds = bindsFor(family, useConfig(game));
+  const binds = bindsFor(family, kept.text(CONFIG[family]));
   const keys = (...commands: string[]) => keysOf(binds, commands);
   return (
     <Box data-quake-pad style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
