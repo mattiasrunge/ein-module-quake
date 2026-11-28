@@ -4,6 +4,7 @@
  * makes of it.
  */
 
+import { typedCharacter } from '@games/key-names';
 import type { EngineName } from '../../lib/api.ts';
 
 const K_TAB = 9;
@@ -231,42 +232,13 @@ export function quake3MouseKey(button: number): number | undefined {
   return [178, 180, 179, 181, 182][button];
 }
 
-/** The characters the punctuation keys type with Shift held, on a US keyboard, as the keys themselves are read. */
-const SHIFTED: Record<string, string> = {
-  '-': '_',
-  '=': '+',
-  '[': '{',
-  ']': '}',
-  '\\': '|',
-  ';': ':',
-  "'": '"',
-  ',': '<',
-  '.': '>',
-  '/': '?',
-  '1': '!',
-  '2': '@',
-  '3': '#',
-  '4': '$',
-  '5': '%',
-  '6': '^',
-  '7': '&',
-  '8': '*',
-  '9': '(',
-  '0': ')',
-};
-
 /**
  * The character a physical key types into Quake 3's and Yamagi Quake II's console and their menus'
- * fields, on a US keyboard as the keys are read, with Shift held or not; Backspace is Ctrl+H, as
- * Quake 3 takes it. Undefined for a key that types nothing, the console's key among them.
+ * fields, on a US keyboard as the keys are read, with Shift held or not (`typedCharacter`), and the
+ * keypad's digits; Backspace is Ctrl+H, as Quake 3 takes it. Undefined for a key that types nothing,
+ * the console's key among them.
  */
 export function quake3Character(code: string, shift: boolean): string | undefined {
   if (code === 'Backspace') return '\b';
-  if (code === 'Space') return ' ';
-  if (code === 'Backquote' || code === 'IntlBackslash' || code.startsWith('Numpad') && !/^Numpad[0-9]$/.test(code)) return undefined;
-  const key = quakeKey(code);
-  if (key === undefined || key < 33 || key > 126) return undefined;
-  const character = String.fromCharCode(key);
-  if (!shift) return character;
-  return /[a-z]/.test(character) ? character.toUpperCase() : SHIFTED[character] ?? character;
+  return /^Numpad([0-9])$/.exec(code)?.[1] ?? typedCharacter(code, shift);
 }

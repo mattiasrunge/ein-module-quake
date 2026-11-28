@@ -1,5 +1,5 @@
-import { Box, Text } from '@mantine/core';
 import type { KeptFiles } from '@games/adapter';
+import { KeyCap, MouseDrawing, PadDrawing, PadNote } from '@games/keyboard';
 import type { EngineName, Game } from '../../lib/api.ts';
 import { bindsFor, CONFIG, keysOf, pointing } from './binds.ts';
 
@@ -74,68 +74,24 @@ function keyName(key: string): string {
 
 /** A key cap at `x`,`y`, `w` wide: the player's key for the action on it, the action's name under it, dim when no key does it. */
 function Cap({ x, y, w, action, keys }: { x: number; y: number; w: number; action: string; keys: string[] }) {
-  const label = keys.length ? keyLabel(keys[0]) : '—';
-  const size = label.length > 2 ? 9 : 13;
-  return (
-    <g data-quake-pad-key={action} opacity={keys.length ? 1 : 0.5}>
-      <title>{keys.length ? `${action}: ${keys.map(keyName).join(' or ')}` : `${action}: no key`}</title>
-      <rect x={x} y={y} width={w} height={24} rx={4} fill='#2b2b30' stroke='#55555e' strokeWidth={1.5} />
-      <text
-        x={x + w / 2}
-        y={y + 12}
-        dy='0.36em'
-        textAnchor='middle'
-        fontSize={size}
-        fontWeight={700}
-        fill='#fff'
-        style={{ fontFamily: 'var(--mantine-font-family-monospace)' }}
-      >
-        {label}
-      </text>
-      <Name x={x + w / 2} y={y + 33}>{action}</Name>
-    </g>
-  );
-}
-
-/** An action's name in the drawing. */
-function Name({ x, y, anchor = 'middle', children }: { x: number; y: number; anchor?: 'start' | 'middle' | 'end'; children: string }) {
-  return (
-    <text
-      x={x}
-      y={y}
-      textAnchor={anchor}
-      fontSize={8}
-      fontWeight={700}
-      fill='#c4c4d0'
-      style={{ letterSpacing: 0.4, paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.55)', strokeWidth: 2.5 }}
-    >
-      {children.toUpperCase()}
-    </text>
-  );
+  const title = keys.length ? `${action}: ${keys.map(keyName).join(' or ')}` : `${action}: no key`;
+  return <KeyCap id={action} x={x} y={y} w={w} label={keys.length ? keyLabel(keys[0]) : undefined} name={action} title={title} dim={!keys.length} />;
 }
 
 /** The mouse at `x`,`y`: what its buttons do on them, and its wheel's two ways and its click under them. */
 function Mouse({ x, y, binds }: { x: number; y: number; binds: Map<string, string> }) {
-  const w = 86;
-  const h = 116;
-  const mid = x + w / 2;
   const button = (key: string) => binds.get(key) ? actionOf(binds.get(key)!) : '';
-  const wheel = (key: string) => binds.get(key) ? actionOf(binds.get(key)!) : 'nothing';
-  const click = button('MOUSE3');
+  const wheel = (key: string) => button(key) || 'nothing';
   return (
-    <g data-quake-pad-mouse>
-      <title>
-        {`Left button: ${button('MOUSE1') || 'nothing'}. Right button: ${button('MOUSE2') || 'nothing'}. Wheel up: ${wheel('MWHEELUP')}, down: ${wheel('MWHEELDOWN')}.`}
-      </title>
-      <rect x={x} y={y} width={w} height={h} rx={40} fill='#1f1f23' stroke='#55555e' strokeWidth={1.5} />
-      <path d={`M ${x} ${y + 50} H ${x + w} M ${mid} ${y} V ${y + 50}`} stroke='#55555e' strokeWidth={1.5} />
-      <rect x={mid - 5} y={y + 12} width={10} height={24} rx={5} fill='#55555e' />
-      <Name x={x + 21} y={y + 32}>{button('MOUSE1')}</Name>
-      <Name x={x + w - 21} y={y + 32}>{button('MOUSE2')}</Name>
-      <Name x={mid} y={y + 66}>{`▲ ${wheel('MWHEELUP')}`}</Name>
-      <Name x={mid} y={y + 79}>{`▼ ${wheel('MWHEELDOWN')}`}</Name>
-      {click && <Name x={mid} y={y + 95}>{`● ${click}`}</Name>}
-    </g>
+    <MouseDrawing
+      x={x}
+      y={y}
+      left={button('MOUSE1')}
+      right={button('MOUSE2')}
+      wheel={{ up: wheel('MWHEELUP'), down: wheel('MWHEELDOWN') }}
+      middle={button('MOUSE3')}
+      title={`Left button: ${button('MOUSE1') || 'nothing'}. Right button: ${button('MOUSE2') || 'nothing'}. Wheel up: ${wheel('MWHEELUP')}, down: ${wheel('MWHEELDOWN')}.`}
+    />
   );
 }
 
@@ -148,21 +104,14 @@ export function QuakePad({ game, editable, kept }: { game: Game; editable: boole
   const binds = bindsFor(family, kept.text(CONFIG[family]));
   const keys = (...commands: string[]) => keysOf(binds, commands).filter((key) => !pointing(key));
   return (
-    <Box data-quake-pad style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-      <svg viewBox='0 0 320 124' width='100%' style={{ display: 'block', overflow: 'visible', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))' }}>
-        <Cap x={78} y={2} w={34} action='Forward' keys={keys('+forward')} />
-        <Cap x={40} y={42} w={34} action='Left' keys={keys('+moveleft')} />
-        <Cap x={78} y={42} w={34} action='Back' keys={keys('+back')} />
-        <Cap x={116} y={42} w={34} action='Right' keys={keys('+moveright')} />
-        <Cap x={0} y={82} w={60} action='Run' keys={keys('+speed')} />
-        <Cap x={66} y={82} w={118} action='Jump' keys={keys(family === 'quake' ? '+jump' : '+moveup')} />
-        <Mouse x={222} y={4} binds={binds} />
-      </svg>
-      {editable && (
-        <Text size='xs' c='gray.3' ta='center' data-quake-pad-hint>
-          The keys are changed in the game, in {MENU[family]}.
-        </Text>
-      )}
-    </Box>
+    <PadDrawing below={editable && <PadNote>The keys are changed in the game, in {MENU[family]}.</PadNote>}>
+      <Cap x={78} y={2} w={34} action='Forward' keys={keys('+forward')} />
+      <Cap x={40} y={42} w={34} action='Left' keys={keys('+moveleft')} />
+      <Cap x={78} y={42} w={34} action='Back' keys={keys('+back')} />
+      <Cap x={116} y={42} w={34} action='Right' keys={keys('+moveright')} />
+      <Cap x={0} y={82} w={60} action='Run' keys={keys('+speed')} />
+      <Cap x={66} y={82} w={118} action='Jump' keys={keys(family === 'quake' ? '+jump' : '+moveup')} />
+      <Mouse x={222} y={4} binds={binds} />
+    </PadDrawing>
   );
 }
