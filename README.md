@@ -124,7 +124,9 @@ on and off (**Options** > **Crosshair** in Quake, **crosshair** in Quake II,
 **Setup** > **Game Options** in Quake III).
 
 On a touch screen the game is shown fullscreen in landscape, with its controls
-beside it. On the left, a d-pad walks forward and back and turns, and its
+beside it. On the left, a d-pad walks forward and back and turns, slowly near
+its middle and faster further out (a tap in its middle uses in Quake II and
+Quake III), and its
 up and down move through the game's menus; **Menu** over it is Escape, and
 **OK** is Enter, which chooses in the menus. On the right are **Fire**,
 **Jump**, **Run**, **Weapon**, the next one, and in Quake II and Quake III
@@ -132,7 +134,9 @@ up and down move through the game's menus; **Menu** over it is Escape, and
 Quake III. Run says **Walk** in Quake II and Quake III while you always run,
 since holding it walks then. Each control presses the key your settings bind to
 its action, so they follow the keys you change in the game; the d-pad's up and
-down are the arrows while they walk, as each game binds them at first. A finger
+down are the arrows while they walk, as each game binds them at first. By the
+game's right edge a slider looks up and down, faster the further from its
+middle, and slid a little left jumps, right fires. A finger
 dragged over the game looks: across the frame turns about half a turn. Quake
 III's menus are worked with the d-pad and **OK**; a drag moves their pointer
 too, but a tap chooses nothing.

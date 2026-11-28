@@ -5,8 +5,10 @@ import { keyCode } from './keys.ts';
 
 /**
  * The controls of Quake, Quake II and Quake 3 on a touch screen, beside the game: on the left a
- * d-pad that walks forward and back, turns and moves through the menus, with the menu's key
- * and Enter over it; on the right Fire, Jump, Run, the next weapon and, in Quake II and Quake 3,
+ * d-pad that walks forward and back, turns, slowly near its middle and faster further out, and moves
+ * through the menus, a tap in its middle using in Quake II and Quake 3, with the menu's key
+ * and Enter over it; by the game's edge a slider that looks up and down, slid aside to jump or
+ * fire; on the right Fire, Jump, Run, the next weapon and, in Quake II and Quake 3,
  * Use. Each presses the player's own key for its action, as their configuration binds it, so the
  * game hears it as it hears the keyboard or the mouse; a finger dragged over the game looks.
  */
@@ -20,6 +22,16 @@ const RED = '#c8342e';
  * in Quake and Quake II and 230° in Quake 3, each near half a turn.
  */
 const LOOK = 4.4;
+
+/**
+ * How fast the d-pad turns with the thumb at its rim, in the mouse's pixels a second: about 200° a
+ * second by each engine's default `sensitivity` × `m_yaw`, 0.066° a pixel in Quake and Quake II and
+ * 0.11° in Quake 3, a little faster than the arrows' `cl_yawspeed` of 140.
+ */
+const TURN: Record<EngineName, number> = { quake: 3000, quake2: 3000, quake3: 1800 };
+
+/** How fast the slider looks up or down with the thumb at an end: about 170° a second, from the floor to the sky, by the same default sensitivities. */
+const AIM: Record<EngineName, number> = { quake: 2600, quake2: 2600, quake3: 1550 };
 
 /** The command Quake II and Quake 3 use an item with: Quake II's the one chosen in the inventory, Quake 3's the one carried. */
 const USE: Partial<Record<EngineName, string>> = { quake2: 'invuse', quake3: '+button2' };
@@ -78,14 +90,19 @@ export const touch: GameTouch<Game> = {
           left: key('+left', 'ArrowLeft', ['LEFTARROW']),
           right: key('+right', 'ArrowRight', ['RIGHTARROW']),
         },
+        turn: TURN[family],
+        ...(use ? { center: { key: key(use, 'Enter'), label: 'Use' } } : {}),
       },
     ];
     // Fire presses a key of the keyboard before the mouse's button, which Quake 3's menus take as a
     // click where their pointer is; the next weapon is the wheel's, which every game turns to it
     // (`sharedBinds`) and which types nothing into a menu's field, as `/` would.
+    const fire = key('+attack', 'Mouse1');
+    const jump = key(family === 'quake' ? '+jump' : '+moveup', 'Space');
     const right: TouchControl[] = [
-      round('fire', 64, 148, 54, key('+attack', 'Mouse1'), 'Fire', RED),
-      round('jump', 20, 106, 36, key(family === 'quake' ? '+jump' : '+moveup', 'Space'), 'Jump'),
+      { kind: 'slider', id: 'aim', x: -22, y: 110, size: 130, look: AIM[family], keys: { left: jump, right: fire }, labels: { left: 'Jump', right: 'Fire' } },
+      round('fire', 64, 148, 54, fire, 'Fire', RED),
+      round('jump', 20, 106, 36, jump, 'Jump'),
       round('run', 18, 178, 30, key('+speed', 'ShiftLeft'), alwaysRuns(family, config) ? 'Walk' : 'Run'),
       round('weapon', 72, 82, 34, key(WEAPONS[family].next, 'WheelUp', ['MWHEELUP']), 'Weapon'),
       ...(use ? [round('use', 30, 46, 30, key(use, 'Enter'), 'Use')] : []),
