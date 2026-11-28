@@ -7,13 +7,11 @@ import { keyCode } from './keys.ts';
  * The controls of Quake, Quake II and Quake 3 on a touch screen, beside the game: on the left a
  * d-pad that walks forward and back, turns, slowly near its middle and faster further out, and moves
  * through the menus, a tap in its middle using in Quake II and Quake 3, with the menu's key
- * and Enter over it; by the game's edge a slider that looks up and down, slid aside to jump or
- * fire; on the right Fire, Jump, Run, the next weapon and, in Quake II and Quake 3,
- * Use. Each presses the player's own key for its action, as their configuration binds it, so the
+ * and Enter over it; on the right a slider that looks up and down and levels the view as it is let
+ * go, slid aside to jump or fire, with the next weapon above it and Run, on until tapped again,
+ * below. Each presses the player's own key for its action, as their configuration binds it, so the
  * game hears it as it hears the keyboard or the mouse; a finger dragged over the game looks.
  */
-
-const RED = '#c8342e';
 
 /**
  * How far the mouse moves for each pixel a finger is dragged over the game. The engines turn
@@ -62,7 +60,7 @@ export const touch: GameTouch<Game> = {
       return ordered.map(keyCode).find((code) => code !== undefined) ?? fallback;
     };
     const pill = (id: string, x: number, key: string, label: string): TouchControl => ({ kind: 'button', id, x, y: 52, size: 36, key, label, shape: 'pill' });
-    const round = (id: string, x: number, y: number, size: number, key: string, label: string, color?: string): TouchControl => ({
+    const round = (id: string, x: number, y: number, size: number, key: string, label: string, toggle = false): TouchControl => ({
       kind: 'button',
       id,
       x,
@@ -70,7 +68,7 @@ export const touch: GameTouch<Game> = {
       size,
       key,
       label,
-      color,
+      ...(toggle ? { toggle } : {}),
     });
     const use = USE[family];
     // The arrows walk and turn where they are bound to, as the default.cfg of each game binds them, since the
@@ -100,12 +98,19 @@ export const touch: GameTouch<Game> = {
     const fire = key('+attack', 'Mouse1');
     const jump = key(family === 'quake' ? '+jump' : '+moveup', 'Space');
     const right: TouchControl[] = [
-      { kind: 'slider', id: 'aim', x: -22, y: 110, size: 130, look: AIM[family], keys: { left: jump, right: fire }, labels: { left: 'Jump', right: 'Fire' } },
-      round('fire', 64, 148, 54, fire, 'Fire', RED),
-      round('jump', 20, 106, 36, jump, 'Jump'),
-      round('run', 18, 178, 30, key('+speed', 'ShiftLeft'), alwaysRuns(family, config) ? 'Walk' : 'Run'),
-      round('weapon', 72, 82, 34, key(WEAPONS[family].next, 'WheelUp', ['MWHEELUP']), 'Weapon'),
-      ...(use ? [round('use', 30, 46, 30, key(use, 'Enter'), 'Use')] : []),
+      round('weapon', 50, 20, 30, key(WEAPONS[family].next, 'WheelUp', ['MWHEELUP']), 'Weapon'),
+      {
+        kind: 'slider',
+        id: 'aim',
+        x: 50,
+        y: 100,
+        size: 124,
+        look: AIM[family],
+        keys: { left: jump, right: fire },
+        labels: { left: 'Jump', right: 'Fire' },
+        center: key('centerview', 'End', ['END']),
+      },
+      round('run', 50, 182, 30, key('+speed', 'ShiftLeft'), alwaysRuns(family, config) ? 'Walk' : 'Run', true),
     ];
     return { left, right };
   },
