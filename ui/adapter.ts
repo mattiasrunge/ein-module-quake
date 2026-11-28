@@ -1,5 +1,3 @@
-import { shq } from '@ein/ui/lib';
-import { execCommand } from '@ein/ui/signals';
 import type { GameAdapter } from '@games/adapter';
 import type { Game } from '../lib/api.ts';
 import { startEngine } from './quake/engine.ts';
@@ -20,9 +18,6 @@ const KEPT = /^(config\.cfg|q3config\.cfg|s\d+\.sav|save\/(?!current\/)[^/]+\/[^
 export const adapter: GameAdapter<Game> = {
   module: 'quake',
   title: 'Quake',
-  list: (path) => execCommand<Game[]>(path ? `quake-games ${shq(path)}` : 'quake-games'),
-  // A game is listed by its folder, so it can be shared by a link to it.
-  shares: true,
   async start({ game, ...options }) {
     if (game.state !== 'installed') throw new Error(`${game.title} is not here yet`);
     // Each engine runs in the module's worker; the menus and the console of Quake and Quake II are

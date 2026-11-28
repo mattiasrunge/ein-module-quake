@@ -107,13 +107,13 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
 
 /**
  * The games in `GAMES`, id's first, then the free games the module offers whose folders are not
- * there, as `quake-games` lists them. With `only`, a game's folder in `GAMES`, that game alone, or
+ * there, as `quake-games` lists them. With `only`, a game's folder in `GAMES` as `games-of` gives it, below `GAMES` and not hidden, that game alone, or
  * none when it is no game: what someone who opened a share link to it reads, who may not list `GAMES`.
  */
 export async function findGames(cmd: Command, only?: string): Promise<Game[]> {
   if (only !== undefined) {
     const name = only.slice(GAMES.length + 1);
-    if (!only.startsWith(`${GAMES}/`) || !name || name.includes('/') || name.startsWith('.')) return [];
+    if (!name || name.includes('/')) return [];
     const game = await readGame(cmd, name).catch(() => undefined);
     return game ? [game] : [];
   }
