@@ -1,28 +1,22 @@
 /**
  * The engine the quake-server service runs hosted games with (`GameServers`): each game is its
- * engine's dedicated server, in a worker of its own (`server-worker.ts`), so a slow frame never
- * holds up EiN. The service hands each player's frames to the worker through memory both share (a
- * `Ring`), which the server reads whenever it reads, and passes on each frame the worker sends.
+ * engine's dedicated server (`engine/server_ein.c`, `engine/quake2/server_ein.c`,
+ * `engine/quake3/server_ein.c`), which the games module runs in a worker of its own
+ * (`startWasmServer`), so a slow frame never holds up EiN, with the game's paks and files in its game
+ * folder.
  */
 import type { Command } from '@ein/client';
 import type { ServerInfo } from '@games/api';
 import type { HostedGame, ServerEngine, ServerIo } from '@games/host';
-import { FRAME_HEADER, Ring } from '@games/net';
+import { startWasmServer } from '@games/wasm-server';
 import type { EngineName } from './api.ts';
 import { gameFiles } from './catalog.ts';
 import { gamedirOf, GAMES } from './games.ts';
 import { openReader, packPak, PAK_HEADER_SIZE, pakDirectory, pakEntries, readWhole } from './paks.ts';
 import { trimPk3 } from './pk3.ts';
-import type { FromWorker, StartServer, ToWorker } from './server-worker.ts';
 
-/** Where the module is in EiN's tree: the servers' engines in `assets/`, the worker in `lib/`. */
+/** Where the module is in EiN's tree: the servers' engines in `assets/`. */
 const MODULE = '/usr/modules/quake';
-
-/**
- * The network a server plays on and the memory it reads its players' frames from (`@games/net`),
- * by its path in EiN's tree: the worker imports it from its text, as it imports nothing else.
- */
-const NET = '/usr/modules/games/lib/net.ts';
 
 /**
  * What each engine's dedicated server takes: its game folder for the game `info` hosts, its build in
@@ -119,84 +113,28 @@ const SPECS: Record<EngineName, ServerSpec> = {
   },
 };
 
-/** The engine that runs `cmd`'s hosted games, Quake's and Quake II's, each a dedicated server in a worker. */
+/** The engine that runs `cmd`'s hosted games, Quake's, Quake II's and Quake 3's, each a dedicated server in a worker of its own. */
 export function serverEngine(cmd: Command): ServerEngine {
   return { start: (info, io) => start(cmd, info, io) };
 }
 
-/** Start the game `info` asks for: its paks and files but those its server never reads, and the server's build, handed to a new worker. */
+/** Start the game `info` asks for: its paks and files but those its server never reads, in its game folder, on the server's build. */
 async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<HostedGame> {
   const spec = SPECS[info.family as EngineName];
   if (!spec) throw new Error(`${info.title} is played by none of Quake's, Quake II's and Quake 3's engines`);
   if (!spec.modes.includes(info.mode)) throw new Error(`${info.title} is hosted in ${spec.modes.join(' or ')}, not ${info.mode}`);
-  const urls: string[] = [];
-  const blob = async (path: string, type: string) => {
-    const url = URL.createObjectURL(new Blob([await readWhole(cmd, path) as Uint8Array<ArrayBuffer>], { type }));
-    urls.push(url);
-    return url;
-  };
-  try {
-    const [{ paks, files }, wasm, glue, net, code] = await Promise.all([
-      gameData(cmd, info, spec),
-      readWhole(cmd, `${MODULE}/assets/${spec.build}.wasm`),
-      blob(`${MODULE}/assets/${spec.build}.js`, 'text/javascript'),
-      blob(NET, 'application/typescript'),
-      blob(`${MODULE}/lib/server-worker.ts`, 'application/typescript'),
-    ]);
-    const ring = new Ring();
-    const worker = new Worker(code, { type: 'module' });
-    const started = Promise.withResolvers<void>();
-    let running = false;
-    const ended = (error?: string) => {
-      if (!running) started.reject(new Error(error ?? 'the server quit as it started'));
-      else io.ended(error);
-    };
-    worker.onmessage = ({ data: message }: MessageEvent<FromWorker>) => {
-      switch (message.type) {
-        case 'send':
-          io.send(message.ip, message.framed);
-          break;
-        case 'log':
-          io.log(message.line);
-          break;
-        case 'started':
-          running = true;
-          started.resolve();
-          break;
-        case 'status': {
-          const { map, players } = JSON.parse(message.status) as { map: string; players: { name: string; frags: number; ping: number; address: string }[] };
-          io.status(map, players);
-          break;
-        }
-        case 'ended':
-          worker.terminate();
-          ended(message.error);
-          break;
-      }
-    };
-    worker.onerror = (event) => {
-      event.preventDefault();
-      worker.terminate();
-      ended(event.message);
-    };
-    const message: StartServer = { type: 'start', glue, net, wasm, folder: spec.folder(info), paks, files, args: spec.args(info), ring: ring.buffer };
-    worker.postMessage(message satisfies ToWorker, [wasm.buffer as ArrayBuffer, ...[...paks, ...files].map((file) => file.data.buffer as ArrayBuffer)]);
-    try {
-      await started.promise;
-    } catch (error) {
-      worker.terminate();
-      throw error;
-    }
-    return {
-      // A server too far behind to take more drops what does not fit, as the network would.
-      deliver: (ip, framed) => void (framed.length >= FRAME_HEADER && ring.write(ip, framed)),
-      stop: () => worker.terminate(),
-    };
-  } finally {
-    // The worker has imported them by the time it says it started, or failed.
-    urls.forEach((url) => URL.revokeObjectURL(url));
-  }
+  const { paks, files } = await gameData(cmd, info, spec);
+  const folder = spec.folder(info);
+  return await startWasmServer(cmd, {
+    glue: `${MODULE}/assets/${spec.build}.js`,
+    wasm: `${MODULE}/assets/${spec.build}.wasm`,
+    args: spec.args(info),
+    files: [...paks, ...files].map(({ name, data }) => ({ path: `${folder}/${name}`, data })),
+  }, io);
 }
+
+/** Files by their names in a game folder, and their bytes. */
+type Files = { name: string; data: Uint8Array }[];
 
 /**
  * The paks of the game in the folder `game` under the names its server loads them by: Quake's and
@@ -205,12 +143,12 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
  * module's own `spec.extra` gives for the game. And the files beside them the server reads, by
  * their paths in the folder.
  */
-async function gameData(cmd: Command, info: ServerInfo, { unread, reads, extra }: ServerSpec): Promise<{ paks: StartServer['paks']; files: StartServer['files'] }> {
+async function gameData(cmd: Command, info: ServerInfo, { unread, reads, extra }: ServerSpec): Promise<{ paks: Files; files: Files }> {
   const folder = `${GAMES}/${info.game}`;
   const found = await gameFiles(cmd, folder);
   if (found.paks.length === 0) throw new Error(`${info.game} has no paks`);
   const skipped = (name: string) => reads ? !reads.test(name.toLowerCase()) : !!unread?.test(name.toLowerCase());
-  const paks: StartServer['paks'] = [];
+  const paks: Files = [];
   for (const [i, pak] of found.paks.entries()) {
     if (reads) {
       paks.push({ name: pak, data: await trimPk3(cmd, `${folder}/${pak}`, (name) => reads.test(name)) });

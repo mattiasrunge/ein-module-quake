@@ -18,6 +18,7 @@
     "@games/net": "../games/lib/net.ts",
     "@games/page": "../games/ui/page.tsx",
     "@games/png": "../games/lib/png.ts",
+    "@games/wasm-server": "../games/lib/wasm-server.ts",
     "@games/worker": "../games/ui/worker.ts",
     "@hello-pangea/dnd": "npm:@hello-pangea/dnd@^18.0.1",
     "@mantine/core": "npm:@mantine/core@9.8.2",
