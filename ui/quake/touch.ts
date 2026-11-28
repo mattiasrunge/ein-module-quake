@@ -5,7 +5,7 @@ import { keyCode } from './keys.ts';
 
 /**
  * The controls of Quake, Quake II and Quake 3 on a touch screen, beside the game: on the left a
- * d-pad that walks forward and back, steps aside and moves through the menus, with the menu's key
+ * d-pad that walks forward and back, turns and moves through the menus, with the menu's key
  * and Enter over it; on the right Fire, Jump, Run, the next weapon and, in Quake II and Quake 3,
  * Use. Each presses the player's own key for its action, as their configuration binds it, so the
  * game hears it as it hears the keyboard or the mouse; a finger dragged over the game looks.
@@ -61,7 +61,7 @@ export const touch: GameTouch<Game> = {
       color,
     });
     const use = USE[family];
-    // The arrows walk where they are bound to, as the default.cfg of each game binds them, since the
+    // The arrows walk and turn where they are bound to, as the default.cfg of each game binds them, since the
     // menus move with them too; Escape and Enter are the menus' own keys, whatever they are bound to.
     const left: TouchControl[] = [
       pill('menu', 26, 'Escape', 'Menu'),
@@ -75,8 +75,8 @@ export const touch: GameTouch<Game> = {
         keys: {
           up: key('+forward', 'ArrowUp', ['UPARROW']),
           down: key('+back', 'ArrowDown', ['DOWNARROW']),
-          left: key('+moveleft', 'KeyA'),
-          right: key('+moveright', 'KeyD'),
+          left: key('+left', 'ArrowLeft', ['LEFTARROW']),
+          right: key('+right', 'ArrowRight', ['RIGHTARROW']),
         },
       },
     ];

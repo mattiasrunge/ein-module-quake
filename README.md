@@ -124,7 +124,7 @@ on and off (**Options** > **Crosshair** in Quake, **crosshair** in Quake II,
 **Setup** > **Game Options** in Quake III).
 
 On a touch screen the game is shown fullscreen in landscape, with its controls
-beside it. On the left, a d-pad walks forward and back and steps aside, and its
+beside it. On the left, a d-pad walks forward and back and turns, and its
 up and down move through the game's menus; **Menu** over it is Escape, and
 **OK** is Enter, which chooses in the menus. On the right are **Fire**,
 **Jump**, **Run**, **Weapon**, the next one, and in Quake II and Quake III
