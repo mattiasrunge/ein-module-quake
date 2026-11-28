@@ -12,7 +12,7 @@ const quakeGames = async (cmd: Command): CmdReturn => {
   if (cmd.json) await cmd.writeJSON(games satisfies Game[] satisfies GameEntry[]);
   else {
     for (const game of games) {
-      if (game.state === 'offered') await cmd.writeLn(`${game.id}  ${game.title}  ${game.family}  offered, quake-fetch ${game.id}`);
+      if (game.state === 'offered') await cmd.writeLn(`${game.id}  ${game.title}  ${game.family}  offered, games-fetch quake ${game.id}`);
       else {
         const music = game.music ? `  music: ${game.music.folder} (${Object.keys(game.music.tracks).length} tracks)` : '';
         await cmd.writeLn(`${game.id}  ${game.title}  ${game.family}  ${game.paks.join(' ')}  ${game.maps.length} maps${music}`);
@@ -26,8 +26,13 @@ quakeGames.spec = {
   name: 'quake-games',
   effect: 'read' as const,
   description:
-    `List the games in ${GAMES}, each folder with a pak0.pak, Quake's or Quake II's, id's games first; then the free games quake-fetch fetches that are not there yet`,
-  args: [{ name: 'folder', type: 'path' as const, optional: true, description: `only the game in this folder of ${GAMES}, as someone who opened a share link to it reads it` }],
+    `List the games in ${GAMES}, each folder with a pak0.pak, Quake's or Quake II's, id's games first; then the free games the drop-in offers that are not there yet, which games-fetch fetches`,
+  args: [{
+    name: 'folder',
+    type: 'path' as const,
+    optional: true,
+    description: `only the game in this folder of ${GAMES}, as someone who opened a share link to it reads it`,
+  }],
   flags: [],
   examples: ['quake-games', `quake-games ${GAMES}/id1`],
   returns:

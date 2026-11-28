@@ -74,7 +74,7 @@ release's SHA-256 and puts it in a folder of its own:
   for playing at home, not for showing in public. Its players' models and skins
   are beside its pak, in `players/`, which the game loads as if they were in it;
   without them other players are not drawn. A demo fetched before this module
-  brought them gets them with `quake-fetch quake2-demo` again.
+  brought them gets them with `games-fetch quake quake2-demo` again.
 - **LibreQuake**: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake)'s
   free game data for Quake's engine, its lite release, the one made for the
   original engine. With it comes its music.
@@ -473,11 +473,12 @@ free ones is offered again once it is gone.
 
 In EiN's terminal, `quake-games` lists the games with their titles, engines,
 paks, maps and music, and the free ones not fetched yet; `games-list` lists them
-with every other game module's. `quake-fetch shareware`, `quake-fetch
-quake2-demo`, `quake-fetch librequake`, `quake-fetch quake3-demo` or
-`quake-fetch openarena` fetches one of the free ones, as **Fetch** does. It downloads and unpacks the release in a
-hidden folder of the games folder, `.fetch-<game>`, which it removes once the
-game is in its own.
+with every other game module's. `games-fetch quake` with `shareware`,
+`quake2-demo`, `librequake`, `quake3-demo` or `openarena` fetches one of the free
+ones, as **Fetch** does, as the module's drop-in offers them (`offers`); it
+downloads and unpacks the release in a hidden folder of the games folder,
+`.fetch-<game>`, which it removes once the game is in its own. Quake III's demo,
+a shell script with a tar after it, it hands to `quake-fetch`.
 
 ## Sound
 
@@ -517,7 +518,7 @@ them, and **music** turns the music on and off.
 | `lib/cover.ts`                                                                    | Decodes a game's title art out of its console background, Quake's with its palette, Quake II's a PCX, reading only those, as a PNG.                                                                                              |
 | `lib/paks.ts`                                                                     | Reads a pak's header and directory and the files in it, and packs a pak.                                                                                                                                                         |
 | `lib/pk3.ts`                                                                      | Reads a pk3's central directory and the files in it, and trims a pk3 to the files a Quake III server reads.                                                                                                                      |
-| `bin/quake-fetch`                                                                 | Fetches one of the free games into the games folder, checked against its release's SHA-256.                                                                                                                                      |
+| `bin/quake-fetch`                                                                 | Fetches Quake III Arena's demo into the games folder for `games-fetch`, which fetches the other free games itself.                                                                                                               |
 | `bin/quake-server`, `services/quake-server/`                                      | The service that runs the hosted games with the games module's `GameServers`: `lib/server.ts` runs each server in a worker of its own with the games module's `startWasmServer`.                                                 |
 | `engine/quakegeneric_ein.c`                                                       | quakegeneric's platform layer for the page: the frame, keys, mouse, start-up, and whether a menu is up and the frame fullscreen.                                                                                                 |
 | `engine/gl_main.c`                                                                | Quake's WebGL 2 renderer: the context on the worker's canvas, the view, and the last pass with the 2D, the shifts and the gamma.                                                                                                 |

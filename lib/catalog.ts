@@ -1,22 +1,8 @@
 import type { Command, NodeAttrs } from '@ein/client';
-import type { EngineName, Game, InstalledGame } from './api.ts';
+import { offeredGames } from '@games/offers';
+import type { EngineName, Game, InstalledGame, OfferedGame } from './api.ts';
 import { coverOf, quake3CoverOf } from './cover.ts';
-import {
-  byRank,
-  DATA_FOLDERS,
-  descriptionOf,
-  ENGINE_TITLES,
-  engineOf,
-  gamedirOf,
-  GAMES,
-  mapsOf,
-  OFFERS,
-  PAK_FILE,
-  PK3_FILE,
-  QUAKE3_FOLDERS,
-  titleOf,
-  tracksOf,
-} from './games.ts';
+import { byRank, DATA_FOLDERS, descriptionOf, ENGINE_TITLES, engineOf, gamedirOf, GAMES, mapsOf, PAK_FILE, PK3_FILE, QUAKE3_FOLDERS, titleOf, tracksOf } from './games.ts';
 import { arenaTitles, bspTitles } from './maps.ts';
 import { type PakEntry, pakFiles } from './paks.ts';
 import { type Pk3Entry, pk3Files } from './pk3.ts';
@@ -135,5 +121,5 @@ export async function findGames(cmd: Command, only?: string): Promise<Game[]> {
   const children = await cmd.sys.vfs.children(cmd.access, GAMES).catch(() => []);
   const folders = children.filter((child) => child.node.type === 'directory' && !child.name.startsWith('.')).map((child) => child.name);
   const installed = (await Promise.all(folders.map((name) => readGame(cmd, name)))).filter((game) => game !== undefined).sort(byRank);
-  return [...installed, ...OFFERS.filter((offer) => !folders.includes(offer.id))];
+  return [...installed, ...await offeredGames(cmd, 'quake') as OfferedGame[]];
 }

@@ -18,6 +18,7 @@
     "@games/key-names": "../games/ui/key-names.ts",
     "@games/keyboard": "../games/ui/keyboard.tsx",
     "@games/net": "../games/lib/net.ts",
+    "@games/offers": "../games/lib/offers.ts",
     "@games/page": "../games/ui/page.tsx",
     "@games/png": "../games/lib/png.ts",
     "@games/wasm-server": "../games/lib/wasm-server.ts",

@@ -1,12 +1,12 @@
-import type { EngineName, OfferedGame } from './api.ts';
+import type { EngineName } from './api.ts';
 
 /**
  * Where the game data is: a folder in the household's shared home, so everyone signed in plays the
  * same games and may add to them. Each folder in it with a `pak0.pak` is a game, as Quake's `id1`
  * and Quake II's `baseq2` are: its paks, maps of its own in `maps/`, and in `music/` the CD's
  * tracks, when it has music. Each with pk3s instead is a Quake 3 game, as its `baseq3` is: its pk3s
- * and the files beside them, its music among them. The games the module offers (`OFFERS`) are fetched here by
- * `quake-fetch`; a folder dropped on the Games page is uploaded here.
+ * and the files beside them, its music among them. The free games the module's drop-in offers are
+ * fetched here by `games-fetch`; a folder dropped on the Games page is uploaded here.
  */
 export const GAMES = '/groups/users/quake';
 
@@ -71,42 +71,6 @@ export function mapsOf(files: Iterable<string>): string[] {
   return [...maps].sort();
 }
 
-/** The games the module offers, while their folders are not there: free ones, for something to play. */
-export const OFFERS: OfferedGame[] = [
-  {
-    id: 'shareware',
-    title: 'Quake (shareware)',
-    state: 'offered',
-    family: 'quake',
-    about: "The first episode of id Software's Quake, free to play and pass on.",
-    download: 8_990_046,
-  },
-  {
-    id: 'quake2-demo',
-    title: 'Quake II (demo)',
-    state: 'offered',
-    family: 'quake2',
-    about: "The first three levels of id Software's Quake II, free to play at home under its licence, which comes with it; not for showing in public.",
-    download: 39_015_499,
-  },
-  { id: 'librequake', title: 'LibreQuake', state: 'offered', family: 'quake', about: "Free game data for Quake's engine, with its music.", download: 55_987_573 },
-  {
-    id: 'quake3-demo',
-    title: 'Quake III Arena (demo)',
-    state: 'offered',
-    family: 'quake3',
-    about: "Four arenas of id Software's Quake III Arena, free to play at home under its licence, which comes with it; not for showing in public.",
-    download: 49_289_300,
-  },
-  {
-    id: 'openarena',
-    title: 'OpenArena',
-    state: 'offered',
-    family: 'quake3',
-    about: "A free arena shooter for Quake 3's engine, with its maps, bots and music.",
-    download: 425_189_255,
-  },
-];
 /** What each engine's games are called. */
 export const ENGINE_TITLES: Record<EngineName, string> = { quake: 'Quake', quake2: 'Quake II', quake3: 'Quake III' };
 
