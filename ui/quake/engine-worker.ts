@@ -45,6 +45,20 @@ let soft: FrameCanvas | undefined;
 let drawn = 0;
 let sound: ((count: number) => Int16Array<ArrayBuffer>) | undefined;
 
+/** The mouse's movement the engine has not had yet: it takes whole pixels, and a finger dragged slowly over a touch screen moves less than one between events. */
+const unsent = { x: 0, y: 0 };
+
+/** Hand the engine the mouse's movement by `dx`,`dy` in whole pixels, keeping what is left of a pixel for the next. */
+function moveMouse(dx: number, dy: number): void {
+  unsent.x += dx;
+  unsent.y += dy;
+  const x = Math.trunc(unsent.x);
+  const y = Math.trunc(unsent.y);
+  unsent.x -= x;
+  unsent.y -= y;
+  if (x || y) quake._ein_mouse(x, y);
+}
+
 /**
  * The size Quake II and Quake 3 draw at with r_mode -2 (`Module.einDisplay` in their `glimp_ein.c`): the screen's, in
  * its pixels, as the game is shown fullscreen, but no wider than `MAX_WIDTH`.
@@ -88,7 +102,7 @@ const engine: Engine<QuakeStart> = {
   sound: (count) => sound?.(count),
   key: (pressed, key) => quake._ein_key(pressed ? 1 : 0, key),
   char: (character) => quake._ein_char?.(character),
-  mouse: (dx, dy) => quake._ein_mouse(dx, dy),
+  mouse: moveMouse,
   menu: () => quake._ein_menu() !== 0,
   fullscreen: () => quake._ein_fullscreen() !== 0,
   setFullscreen: (on) => quake._ein_set_fullscreen(on ? 1 : 0),

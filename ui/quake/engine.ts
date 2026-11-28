@@ -3,7 +3,7 @@ import { keyControls, startWorkerGame } from '@games/worker';
 import type { EngineName, InstalledGame } from '../../lib/api.ts';
 import { sharedBinds } from './binds.ts';
 import { build, lazyPaks, looseFiles } from './files.ts';
-import { mouseKey, quake2Key, quake3MouseKey, quakeKey, WHEEL } from './keys.ts';
+import { mouseKey, quake2Key, quake3MouseKey, quakeKey, touchCodes, WHEEL } from './keys.ts';
 import type { QuakeStart } from './start.ts';
 import { typingControls } from './typing.ts';
 
@@ -93,9 +93,10 @@ export async function startEngine({ game, sound, log, kept, onKeep, name, map, o
     // A game without music of its own is silent when it asks for a track.
     music: { folder: game.music?.folder ?? game.path, tracks: game.music?.tracks ?? {} },
     // Yamagi Quake II numbers its keys as Quake 3 does, and takes the characters they type apart.
+    // The touch controls press the mouse's buttons and the wheel as keys of their own.
     controls: (post) =>
       family === 'quake2'
-        ? typingControls(post, { key: quake2Key, button: quake3MouseKey, wheel: WHEEL.quake2 })
-        : keyControls(post, { key: quakeKey, button: mouseKey, wheel: WHEEL[family] }),
+        ? typingControls(post, touchCodes({ key: quake2Key, button: quake3MouseKey, wheel: WHEEL.quake2 }))
+        : keyControls(post, touchCodes({ key: quakeKey, button: mouseKey, wheel: WHEEL[family] })),
   }, { sound, log, onKeep, online, servers });
 }

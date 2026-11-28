@@ -1,7 +1,7 @@
 import { Box, Text } from '@mantine/core';
 import type { KeptFiles } from '@games/adapter';
 import type { EngineName, Game } from '../../lib/api.ts';
-import { bindsOf, CONFIG, sharedBinds } from './binds.ts';
+import { bindsFor, CONFIG, keysOf, pointing } from './binds.ts';
 
 /**
  * The keyboard and the mouse a Quake game is played with, drawn with the player's binds on them:
@@ -10,13 +10,6 @@ import { bindsOf, CONFIG, sharedBinds } from './binds.ts';
  * read from the player's configuration among their kept files of the game, which the games page
  * reads again each time the game writes it.
  */
-
-/** The binds of a player who has not played the game yet: the game's default.cfg, with the module's WASD (`engine.ts`, `quake3.ts`) and the binds all games share (`sharedBinds`). */
-const DEFAULTS: Record<EngineName, Record<string, string>> = {
-  quake: { W: '+forward', S: '+back', A: '+moveleft', D: '+moveright', SPACE: '+jump', SHIFT: '+speed', MOUSE1: '+attack', MOUSE2: '+forward', MOUSE3: '+mlook' },
-  quake2: { W: '+forward', S: '+back', A: '+moveleft', D: '+moveright', SPACE: '+moveup', SHIFT: '+speed', MOUSE1: '+attack', MOUSE2: '+forward', MOUSE3: '+forward' },
-  quake3: { W: '+forward', S: '+back', A: '+moveleft', D: '+moveright', SPACE: '+moveup', SHIFT: '+speed', MOUSE1: '+attack', MOUSE2: '+forward', MOUSE3: '+zoom' },
-};
 
 /** Where each game's menu has its keys, which the player changes them in. */
 const MENU: Record<EngineName, string> = { quake: 'Options › Customize controls', quake2: 'Options › Customize controls', quake3: 'Setup › Controls' };
@@ -49,25 +42,6 @@ const ACTIONS: Record<string, string> = {
 };
 
 const actionOf = (command: string): string => ACTIONS[command.toLowerCase()] ?? command;
-
-/** The command of each key the game plays with: the player's configuration's, or the defaults without one, and the binds all games share as the game is started with them (`sharedBinds`). */
-function bindsFor(family: EngineName, config: string | null | undefined): Map<string, string> {
-  const binds = config ? bindsOf(config) : new Map(Object.entries(DEFAULTS[family]));
-  for (const [key, command] of bindsOf(sharedBinds(family, config ?? undefined).join('\n'))) binds.set(key, command);
-  return binds;
-}
-
-/** Whether a key's name is the mouse's or a joystick's, not the keyboard's. */
-const pointing = (key: string): boolean => /^(MOUSE|MWHEEL|JOY|AUX)/.test(key);
-
-/** How usual a key is for an action, the most usual first: a letter, Space or a modifier, then another character's key (Quake's `,` and `.` step), an arrow, the rest (Quake's Enter jumps as Space does). */
-const usual = (key: string): number => /^([A-Z0-9]|SPACE|SHIFT|CTRL|ALT)$/.test(key) ? 0 : key.length === 1 ? 1 : key.endsWith('ARROW') ? 2 : 3;
-
-/** The keyboard's keys bound to `commands`, the most usual first: Quake's jump is `+jump`, Quake II's and Quake 3's `+moveup`. */
-function keysOf(binds: Map<string, string>, commands: string[]): string[] {
-  const keys = [...binds].filter(([key, bound]) => !pointing(key) && commands.includes(bound.toLowerCase())).map(([key]) => key);
-  return keys.sort((a, b) => usual(a) - usual(b));
-}
 
 /** A key's name short enough for a key cap: `W`, `↑` for UPARROW, `⇧` for SHIFT. */
 function keyLabel(key: string): string {
@@ -172,7 +146,7 @@ function Mouse({ x, y, binds }: { x: number; y: number; binds: Map<string, strin
 export function QuakePad({ game, editable, kept }: { game: Game; editable: boolean; kept: KeptFiles }) {
   const family = game.family;
   const binds = bindsFor(family, kept.text(CONFIG[family]));
-  const keys = (...commands: string[]) => keysOf(binds, commands);
+  const keys = (...commands: string[]) => keysOf(binds, commands).filter((key) => !pointing(key));
   return (
     <Box data-quake-pad style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
       <svg viewBox='0 0 320 124' width='100%' style={{ display: 'block', overflow: 'visible', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))' }}>

@@ -5,6 +5,7 @@ import type { Game } from '../lib/api.ts';
 import { startEngine } from './quake/engine.ts';
 import { QuakePad } from './quake/pad.tsx';
 import { startQuake3 } from './quake/quake3.ts';
+import { touch } from './quake/touch.ts';
 
 /**
  * The files a player keeps of a game, by their paths in their saves folder of it. Quake's saves are
@@ -39,6 +40,8 @@ export const adapter: GameAdapter<Game> = {
     ],
   },
   pointer: true,
+  // On a touch screen, a d-pad and buttons beside the game, and a finger dragged over it looks.
+  touch,
   kept: { pattern: KEPT, depth: 2 },
   startsOnMap: true,
 };

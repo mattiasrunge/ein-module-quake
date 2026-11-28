@@ -101,6 +101,72 @@ export function mouseKey(button: number): number | undefined {
   return button === 0 ? K_MOUSE1 : button === 2 ? K_MOUSE2 : button === 1 ? K_MOUSE3 : undefined;
 }
 
+/** The keys that are not a character by their names in a configuration, upper-cased as `bindsOf` (`binds.ts`) has them. */
+const NAMED: Record<string, string> = {
+  TAB: 'Tab',
+  ENTER: 'Enter',
+  KP_ENTER: 'NumpadEnter',
+  ESCAPE: 'Escape',
+  SPACE: 'Space',
+  BACKSPACE: 'Backspace',
+  UPARROW: 'ArrowUp',
+  DOWNARROW: 'ArrowDown',
+  LEFTARROW: 'ArrowLeft',
+  RIGHTARROW: 'ArrowRight',
+  ALT: 'AltLeft',
+  CTRL: 'ControlLeft',
+  SHIFT: 'ShiftLeft',
+  INS: 'Insert',
+  DEL: 'Delete',
+  PGDN: 'PageDown',
+  PGUP: 'PageUp',
+  HOME: 'Home',
+  END: 'End',
+  PAUSE: 'Pause',
+  SEMICOLON: 'Semicolon',
+};
+
+/**
+ * The codes the touch controls (`touch.ts`) press the mouse's buttons and its wheel by, which no
+ * keyboard's key has, by their names in a configuration; `touchCodes` takes them.
+ */
+const POINTER: Record<string, string> = {
+  MOUSE1: 'Mouse1',
+  MOUSE2: 'Mouse2',
+  MOUSE3: 'Mouse3',
+  MOUSE4: 'Mouse4',
+  MOUSE5: 'Mouse5',
+  MWHEELUP: 'WheelUp',
+  MWHEELDOWN: 'WheelDown',
+};
+
+/** The `MouseEvent.button` of each mouse button's code in `POINTER`: Quake's MOUSE1 is the left, MOUSE2 the right, MOUSE3 the middle. */
+const BUTTONS: Record<string, number> = { Mouse1: 0, Mouse2: 2, Mouse3: 1, Mouse4: 3, Mouse5: 4 };
+
+/**
+ * The code of a key's name in a configuration (`UPARROW`, `W`, `/`): its physical key
+ * (`KeyboardEvent.code`), or for the mouse's buttons and wheel the code a touch control presses
+ * them by. Undefined for a key the page has no code for.
+ */
+export function keyCode(name: string): string | undefined {
+  if (name in NAMED) return NAMED[name];
+  if (name in POINTER) return POINTER[name];
+  if (/^F([1-9]|1[0-2])$/.test(name)) return name;
+  if (/^[A-Z]$/.test(name)) return `Key${name}`;
+  if (/^[0-9]$/.test(name)) return `Digit${name}`;
+  return Object.keys(PUNCTUATION).find((code) => PUNCTUATION[code] === name);
+}
+
+/** An engine's numbers for the keys, the mouse's buttons and the wheel, as `keyControls` takes them. */
+type KeyMap = { key(code: string): number | undefined; button(button: number): number | undefined; wheel: { up: number; down: number } };
+
+/** `map`, whose keys are also the touch controls' codes of the mouse's buttons and wheel (`keyCode`): each the engine's key of that button or of that way of the wheel, held as long as the code is. */
+export function touchCodes(map: KeyMap): KeyMap {
+  const key = (code: string): number | undefined =>
+    code in BUTTONS ? map.button(BUTTONS[code]) : code === 'WheelUp' ? map.wheel.up : code === 'WheelDown' ? map.wheel.down : map.key(code);
+  return { ...map, key };
+}
+
 /**
  * Quake 3's key codes (`keycodes.h`) where they are not Quake's: the keys that are not a character,
  * numbered on from 128 in another order, and the console's key, which opens the console whatever it

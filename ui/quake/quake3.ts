@@ -3,7 +3,7 @@ import { fetchFile, startWorkerGame, type WholeFile } from '@games/worker';
 import type { InstalledGame } from '../../lib/api.ts';
 import { sharedBinds } from './binds.ts';
 import { ASSETS, build, lazyPaks, looseFiles } from './files.ts';
-import { quake3Key, quake3MouseKey, WHEEL } from './keys.ts';
+import { quake3Key, quake3MouseKey, touchCodes, WHEEL } from './keys.ts';
 import type { QuakeStart } from './start.ts';
 import { typingControls } from './typing.ts';
 
@@ -83,7 +83,8 @@ export async function startQuake3({ game, sound, log, kept, onKeep, name, map, o
     payload: { family: 'quake3', build: build('quake3'), writes: home, args },
     lazy: lazyPaks(game, folder, game.paks),
     files: [...files, ...mine],
-    // Quake 3's keys, and the characters they type for its text fields and console.
-    controls: (post) => typingControls(post, { key: quake3Key, button: quake3MouseKey, wheel: WHEEL.quake3 }),
+    // Quake 3's keys, and the characters they type for its text fields and console; the touch
+    // controls press the mouse's buttons and the wheel as keys of their own.
+    controls: (post) => typingControls(post, touchCodes({ key: quake3Key, button: quake3MouseKey, wheel: WHEEL.quake3 })),
   }, { sound, log, onKeep, online, servers });
 }

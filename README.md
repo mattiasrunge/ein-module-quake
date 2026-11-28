@@ -123,6 +123,20 @@ has the next and the previous weapon there, and its options turn the crosshair
 on and off (**Options** > **Crosshair** in Quake, **crosshair** in Quake II,
 **Setup** > **Game Options** in Quake III).
 
+On a touch screen the game is shown fullscreen in landscape, with its controls
+beside it. On the left, a d-pad walks forward and back and steps aside, and its
+up and down move through the game's menus; **Menu** over it is Escape, and
+**OK** is Enter, which chooses in the menus. On the right are **Fire**,
+**Jump**, **Run**, **Weapon**, the next one, and in Quake II and Quake III
+**Use**: the item chosen in the inventory in Quake II, the one carried in
+Quake III. Run says **Walk** in Quake II and Quake III while you always run,
+since holding it walks then. Each control presses the key your settings bind to
+its action, so they follow the keys you change in the game; the d-pad's up and
+down are the arrows while they walk, as each game binds them at first. A finger
+dragged over the game looks: across the frame turns about half a turn. Quake
+III's menus are worked with the d-pad and **OK**; a drag moves their pointer
+too, but a tap chooses nothing.
+
 In the page, the mouse is yours while the game's menu or console is up, and
 the game's again when you close it. If the browser does not hand the mouse back
 then (Chrome does not after you let it go with Escape), click the game. Quake
@@ -493,8 +507,9 @@ them, and **music** turns the music on and off.
 | `ui/quake/typing.ts`                                                              | The keys of Yamagi Quake II and Quake III, with the characters they type for the console and the menus' fields.                                                                                                                  |
 | `ui/quake/files.ts`                                                               | The engines' builds in `assets/`, and a game's paks, read as the engine asks, and the files beside them, fetched whole.                                                                                                          |
 | `ui/quake/engine-worker.ts`, `ui/quake/start.ts`                                  | The worker every engine runs in (`ui.workers` in `mod.json`), on the games module's `serveEngine`: each engine's start call, its frame from WebGL or from its memory, its sound and its input; and what the page starts it with. |
-| `ui/quake/keys.ts`                                                                | Browser key codes and mouse buttons to Quake's, and to Quake III's, which are Yamagi Quake II's too, with the characters they type.                                                                                              |
-| `ui/quake/binds.ts`                                                               | The player's binds in config.cfg and q3config.cfg, and the binds every game shares: the wheel's and the right button's.                                                                                                          |
+| `ui/quake/keys.ts`                                                                | Browser key codes and mouse buttons to Quake's, and to Quake III's, which are Yamagi Quake II's too, with the characters they type; a bind's key's code, the touch controls' for the mouse too.                                  |
+| `ui/quake/binds.ts`                                                               | The player's binds in config.cfg and q3config.cfg, the binds of a player who has none yet, and the binds every game shares: the wheel's and the right button's.                                                                  |
+| `ui/quake/touch.ts`                                                               | The touch controls beside the game on a touch screen, each pressing the player's key for its action, and how far a finger dragged over the game looks.                                                                           |
 | `ui/quake/pad.tsx`                                                                | The keys' drawing the games page shows: the player's binds on the keyboard and the mouse.                                                                                                                                        |
 | `bin/quake-games`                                                                 | Lists the games with their titles, engines, title art, paks, maps and music, and the free ones not fetched yet, for the Games page, a game's page and the card's choice of game.                                                 |
 | `lib/games.ts`, `lib/api.ts`                                                      | Where the games are, which engine plays a game, its maps and music, the games known by name, the free games offered, and the shape `quake-games` answers in.                                                                     |
