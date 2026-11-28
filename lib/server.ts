@@ -138,7 +138,8 @@ type Files = { name: string; data: Uint8Array }[];
 
 /**
  * The paks of the game in the folder `game` under the names its server loads them by: Quake's and
- * Quake II's as `pak<N>.pak`, each without its files `spec.unread` matches, or whole without it;
+ * Quake II's as `pak<N>.pak`, each without its files `spec.unread` matches (left out when none is
+ * left), or whole without it;
  * Quake 3's pk3s under their own names, each with only the files `spec.reads` matches, and the
  * module's own `spec.extra` gives for the game. And the files beside them the server reads, by
  * their paths in the folder.
@@ -149,13 +150,13 @@ async function gameData(cmd: Command, info: ServerInfo, { unread, reads, extra }
   if (found.paks.length === 0) throw new Error(`${info.game} has no paks`);
   const skipped = (name: string) => reads ? !reads.test(name.toLowerCase()) : !!unread?.test(name.toLowerCase());
   const paks: Files = [];
-  for (const [i, pak] of found.paks.entries()) {
+  for (const pak of found.paks) {
     if (reads) {
       paks.push({ name: pak, data: await trimPk3(cmd, `${folder}/${pak}`, (name) => reads.test(name)) });
       continue;
     }
     if (!unread) {
-      paks.push({ name: `pak${i}.pak`, data: await readWhole(cmd, `${folder}/${pak}`) });
+      paks.push({ name: `pak${paks.length}.pak`, data: await readWhole(cmd, `${folder}/${pak}`) });
       continue;
     }
     const reader = await openReader(cmd, `${folder}/${pak}`);
@@ -166,7 +167,8 @@ async function gameData(cmd: Command, info: ServerInfo, { unread, reads, extra }
       for (const entry of pakEntries(await reader.read(directory.offset, directory.length)).values()) {
         if (!unread.test(entry.name.toLowerCase())) files.push({ name: entry.name, data: await reader.read(entry.at, entry.size) });
       }
-      paks.push({ name: `pak${i}.pak`, data: packPak(files) });
+      // A pak with nothing the server reads is left out: an engine refuses one with no files.
+      if (files.length > 0) paks.push({ name: `pak${paks.length}.pak`, data: packPak(files) });
     } finally {
       await reader.close();
     }
