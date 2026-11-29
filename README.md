@@ -321,11 +321,22 @@ in Quake III, the server browser's **LAN** list. Each is at an address of its
 own, `10.66.1.1` and on, which `connect` in the console takes as well. Starting
 a server is the page's: a server started in the game would run in your browser,
 where nobody else reaches it, so Quake's **New Game** is passed over and Quake
-II's **start network server** is not there. In Quake III, **Setup**
+II's **start network server** is not there. In Quake III, **Setup** >
+**Player** sets your name and model; a server its **Multiplayer** menu starts
+runs in your browser, where nobody else reaches it. Its **Single Player**
+arenas, against bots, are played in the browser, as any game on your own.
 
-> **Player** sets your name and model; a server its **Multiplayer** menu starts
-> runs in your browser, where nobody else reaches it. Its **Single Player**
-> arenas, against bots, are played in the browser, as any game on your own.
+On a Quake III server, anyone who plays on it adds bots to it, as the one who
+starts a game in their own browser does: Escape opens the game's menu, **Add
+Bots** lists the game's bots, with their **Skill**, from **I Can Win** to
+**Nightmare!**, and **Accept** adds the bot chosen, once each time it is
+pressed; **Remove Bots** lists the bots playing, and **Delete** takes the one
+chosen out of the game. Each bot takes one of the places the server was started
+with, so a server for 4 has room for 3 bots beside its first player, and the
+game says so when there is no room for another. The bots play on the server, in
+EiN, with the routes their arena brings (its `.aas`); a map without them has no
+bots. Bots are not players: a server only bots play on still stops when nobody
+has played on it for five minutes.
 
 The game's server runs on EiN, not in anyone's browser: the module's
 `quake-server` service runs each hosted game as Quake's, Quake II's or Quake
@@ -372,8 +383,9 @@ as of any other; a game is the module's name and the game's folder:
 | `games-servers [--module quake]`                     | Lists the hosted games, with who plays in each                                      |
 | `games-join <id>`, `games-stop <id>`                 | The way into a game, and stopping it                                                |
 
-The game's own console works as well: `status`, `say`, `kill`. A Quake III
-game's server runs no bots of its own.
+The game's own console works as well: `status`, `say`, `kill`, and on a Quake
+III server `addbot <name> [skill]` and `removebot <player number>`, which its
+**Add Bots** and **Remove Bots** send.
 
 ## Saved games and settings
 
@@ -579,6 +591,8 @@ them, and **music** turns the music on and off.
 | `engine/quake3/truncate.patch`                                                    | Makes a QVM's cast of a float to an int truncate, as C's does, where ioquake3's interpreter rounded it off x86.                                                                                                                  |
 | `engine/quake3/graphics.patch`                                                    | Makes ioquake3's Setup > System the page's: the modes the engine offers, no driver, extensions, colour depth or texture bits, presets that leave the mode and fullscreen.                                                        |
 | `engine/quake3/openarena-graphics.patch`                                          | The same for OpenArena 0.8.8's Setup > System, without its bloom too.                                                                                                                                                            |
+| `engine/quake3/bots.patch`                                                        | Has the dedicated server take a player's `addbot` and `removebot`, and the in-game menu's Add Bots and Remove Bots send them on a server EiN hosts, rather than greyed out.                                                      |
+| `engine/quake3/openarena-bots.patch`                                              | The same for OpenArena 0.8.8's in-game menu.                                                                                                                                                                                     |
 | `engine/quake3/qvms.sh`                                                           | Compiles the menus and game code the module brings to QVMs with ioquake3's compiler and packs them.                                                                                                                              |
 | `assets/icon.svg`                                                                 | The Q of Quake, drawn for the module: its icon on the Games page and the dashboard card's, filled with the text colour.                                                                                                          |
 | `assets/quake.js`, `assets/quake.wasm`, `assets/quake2.js`, `assets/quake2.wasm`  | The built engines, committed, since a module is installed as its repository stands. `assets/quake-build.txt` and `assets/quake2-build.txt` say what built them.                                                                  |
@@ -624,8 +638,8 @@ the same source, with the same game code.
 The source of `assets/quake3.wasm` is ioquake3 at the commit
 `engine/quake3/Containerfile` pins, with `engine/quake3/main.patch`,
 `engine/quake3/frame.patch`, `engine/quake3/config.patch`,
-`engine/quake3/cdkey.patch`, `engine/quake3/truncate.patch` and
-`engine/quake3/graphics.patch` applied and the
+`engine/quake3/cdkey.patch`, `engine/quake3/truncate.patch`,
+`engine/quake3/graphics.patch` and `engine/quake3/bots.patch` applied and the
 `engine/quake3/` files added; it builds ioquake3's sources itself
 (`engine/quake3/build.sh`) rather than with ioquake3's CMake, which builds the
 browser's game with SDL and no dedicated server. `assets/quake3-ui.pk3` and
@@ -633,9 +647,10 @@ browser's game with SDL and no dedicated server. `assets/quake3-ui.pk3` and
 same source, compiled to QVMs with its CMake and its own compiler.
 `assets/openarena-ui.pk3` is OpenArena's menus from its game code at the commit
 `engine/quake3/Containerfile` pins, the head of its 0.8.8 branch, with
-`engine/quake3/openarena-graphics.patch` applied, compiled with the same compiler
+`engine/quake3/openarena-graphics.patch` and `engine/quake3/openarena-bots.patch`
+applied, compiled with the same compiler
 as OpenArena's Makefile compiles them (`engine/quake3/qvms.sh`); without the
-patch it is byte for byte the `ui.qvm` of OpenArena 0.8.8's
+patches it is byte for byte the `ui.qvm` of OpenArena 0.8.8's
 `pak6-patch088.pk3`.
 
 ## Developing

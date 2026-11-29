@@ -4,12 +4,12 @@
 # their files dated alike so a build makes the same bytes:
 #
 # - quake3-ui.pk3: ioquake3's q3_ui, the menus of id's Quake III Arena, its demo's and its whole
-#   game's, with graphics.patch.
+#   game's, with graphics.patch and bots.patch.
 # - quake3-game.pk3: ioquake3's cgame and qagame, which the demo is played with: its own are older
 #   than ioquake3 runs.
-# - openarena-ui.pk3: OpenArena 0.8.8's q3_ui, from its source in /oa, with openarena-graphics.patch.
-#   Built as OpenArena's Makefile builds it, it is byte for byte the ui.qvm of OpenArena's
-#   pak6-patch088.pk3 without the patch.
+# - openarena-ui.pk3: OpenArena 0.8.8's q3_ui, from its source in /oa, with openarena-graphics.patch
+#   and openarena-bots.patch. Built as OpenArena's Makefile builds it, it is byte for byte the ui.qvm
+#   of OpenArena's pak6-patch088.pk3 without the patches.
 set -eu
 
 tools=${TOOLS:-/qvm/tools/Release}

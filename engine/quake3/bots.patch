@@ -1,0 +1,150 @@
+diff --git a/code/q3_ui/ui_ingame.c b/code/q3_ui/ui_ingame.c
+index b687162..4155e87 100644
+--- a/code/q3_ui/ui_ingame.c
++++ b/code/q3_ui/ui_ingame.c
+@@ -150,6 +150,26 @@ void InGame_Event( void *ptr, int notification ) {
+ }
+ 
+ 
++/*
++=================
++InGame_BotsAllowed
++
++Whether bots are added and removed here, in any game but a single player's:
++on the server this game runs, as Quake III had it, if bot_enable says so, or
++on a server EiN hosts, which takes its players' addbot and removebot.
++=================
++*/
++static qboolean InGame_BotsAllowed( void ) {
++	char	info[MAX_INFO_STRING];
++
++	if( trap_Cvar_VariableValue( "sv_running" ) ) {
++		return trap_Cvar_VariableValue( "bot_enable" ) && trap_Cvar_VariableValue( "g_gametype" ) != GT_SINGLE_PLAYER;
++	}
++	trap_GetConfigString( CS_SERVERINFO, info, sizeof( info ) );
++	return atoi( Info_ValueForKey( info, "g_gametype" ) ) != GT_SINGLE_PLAYER;
++}
++
++
+ /*
+ =================
+ InGame_MenuInit
+@@ -198,7 +218,7 @@ void InGame_MenuInit( void ) {
+ 	s_ingame.addbots.string				= "ADD BOTS";
+ 	s_ingame.addbots.color				= color_red;
+ 	s_ingame.addbots.style				= UI_CENTER|UI_SMALLFONT;
+-	if( !trap_Cvar_VariableValue( "sv_running" ) || !trap_Cvar_VariableValue( "bot_enable" ) || (trap_Cvar_VariableValue( "g_gametype" ) == GT_SINGLE_PLAYER)) {
++	if( !InGame_BotsAllowed() ) {
+ 		s_ingame.addbots.generic.flags |= QMF_GRAYED;
+ 	}
+ 
+@@ -212,7 +232,7 @@ void InGame_MenuInit( void ) {
+ 	s_ingame.removebots.string				= "REMOVE BOTS";
+ 	s_ingame.removebots.color				= color_red;
+ 	s_ingame.removebots.style				= UI_CENTER|UI_SMALLFONT;
+-	if( !trap_Cvar_VariableValue( "sv_running" ) || !trap_Cvar_VariableValue( "bot_enable" ) || (trap_Cvar_VariableValue( "g_gametype" ) == GT_SINGLE_PLAYER)) {
++	if( !InGame_BotsAllowed() ) {
+ 		s_ingame.removebots.generic.flags |= QMF_GRAYED;
+ 	}
+ 
+diff --git a/code/q3_ui/ui_removebots.c b/code/q3_ui/ui_removebots.c
+index f1c5239..e6c62eb 100644
+--- a/code/q3_ui/ui_removebots.c
++++ b/code/q3_ui/ui_removebots.c
+@@ -107,7 +107,10 @@ static void UI_RemoveBotsMenu_DeleteEvent( void* ptr, int event ) {
+ 		return;
+ 	}
+ 
+-	trap_Cmd_ExecuteText( EXEC_APPEND, va("clientkick %i\n", removeBotsMenuInfo.botClientNums[removeBotsMenuInfo.baseBotNum + removeBotsMenuInfo.selectedBotNum]) );
++	// clientkick is the console's of the server this game runs; a server EiN
++	// hosts takes a player's removebot instead.
++	trap_Cmd_ExecuteText( EXEC_APPEND, va("%s %i\n", trap_Cvar_VariableValue( "sv_running" ) ? "clientkick" : "cmd removebot",
++		removeBotsMenuInfo.botClientNums[removeBotsMenuInfo.baseBotNum + removeBotsMenuInfo.selectedBotNum]) );
+ }
+ 
+ 
+diff --git a/code/server/sv_client.c b/code/server/sv_client.c
+index 85e5d03..81d3911 100644
+--- a/code/server/sv_client.c
++++ b/code/server/sv_client.c
+@@ -1546,6 +1546,68 @@ typedef struct {
+ 	void	(*func)( client_t *cl );
+ } ucmd_t;
+ 
++#ifdef DEDICATED
++/*
++==================
++SV_AddBot_f
++
++A player's addbot <name> [skill] [team] [delay] [altname], which the in-game
++menu's Add Bots sends: run as the server's own console command, which the
++game code takes. A server EiN hosts runs in nobody's browser, so no player
++has its console. A player is told when there is no room for the bot.
++==================
++*/
++static void SV_AddBot_f( client_t *cl ) {
++	char	command[MAX_STRING_CHARS];
++	int		i;
++
++	if ( cl->state != CS_ACTIVE || cl->netchan.remoteAddress.type == NA_BOT || Cmd_Argc() < 2 ) {
++		return;
++	}
++	for ( i = 0; i < sv_maxclients->integer && svs.clients[i].state != CS_FREE; i++ ) {
++	}
++	if ( i == sv_maxclients->integer ) {
++		SV_SendServerCommand( cl, "print \"No room for a bot: all %i players' places are taken.\n\"", sv_maxclients->integer );
++		return;
++	}
++	Q_strncpyz( command, "addbot", sizeof( command ) );
++	for ( i = 1; i < Cmd_Argc() && i <= 5; i++ ) {
++		Q_strcat( command, sizeof( command ), va( " \"%s\"", Cmd_Argv( i ) ) );
++	}
++	Com_Printf( "%s: %s\n", cl->name, command );
++	Cmd_ExecuteString( command );
++}
++
++/*
++==================
++SV_RemoveBot_f
++
++A player's removebot <client>, which the in-game menu's Remove Bots sends
++where it would run the server's clientkick, which only its console has: the
++bot in that slot leaves the game. Only a bot is removed.
++==================
++*/
++static void SV_RemoveBot_f( client_t *cl ) {
++	client_t	*bot;
++	int			num;
++
++	if ( cl->state != CS_ACTIVE || cl->netchan.remoteAddress.type == NA_BOT || Cmd_Argc() != 2 ) {
++		return;
++	}
++	num = atoi( Cmd_Argv( 1 ) );
++	if ( num < 0 || num >= sv_maxclients->integer ) {
++		return;
++	}
++	bot = &svs.clients[num];
++	if ( bot->state < CS_CONNECTED || bot->netchan.remoteAddress.type != NA_BOT ) {
++		return;
++	}
++	Com_Printf( "%s removes %s\n", cl->name, bot->name );
++	SV_DropClient( bot, "was kicked" );
++	bot->lastPacketTime = svs.time;
++}
++#endif
++
+ static ucmd_t ucmds[] = {
+ 	{"userinfo", SV_UpdateUserinfo_f},
+ 	{"disconnect", SV_Disconnect_f},
+@@ -1560,6 +1622,11 @@ static ucmd_t ucmds[] = {
+ 	{"voip", SV_Voip_f},
+ #endif
+ 
++#ifdef DEDICATED
++	{"addbot", SV_AddBot_f},
++	{"removebot", SV_RemoveBot_f},
++#endif
++
+ 	{NULL, NULL}
+ };
+ 
