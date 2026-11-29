@@ -374,7 +374,7 @@ game's server runs no bots of its own.
 ## Saved games and settings
 
 The game's **Save** and **Load** keep your games in your home, in
-`.quake/<game>/`, one folder for each game you play, so a save is loaded only
+`~/.games/quake/<game>/`, one folder for each game you play, so a save is loaded only
 into the game it was made in and nobody else sees it. Beside them is
 `config.cfg`, the game's settings and key bindings, written each time you close
 the game's menu or console, where they change, when you quit the game, and when
