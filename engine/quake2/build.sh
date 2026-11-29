@@ -148,7 +148,9 @@ case "${1:-all}" in all | client)
   game=$(namespaced game game $GAME)
   gles3=$(namespaced gles3 gles3 $GLES3)
   soft=$(namespaced soft soft $SOFT)
-  link quake2 "$client $game $gles3 $soft" \
+  # With its functions' names, which a trap's stack then says (games' `engineFrames`), for some
+  # 100 kB; the code is the same as without.
+  link quake2 "$client $game $gles3 $soft" --profiling-funcs \
     -sEXPORT_NAME=createQuake2 -sENVIRONMENT=worker -sINITIAL_MEMORY=128MB \
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1 \
     -sEXPORTED_FUNCTIONS=_ein_start,_ein_tick,_ein_key,_ein_char,_ein_mouse,_ein_disconnect,_ein_write_config,_ein_menu,_ein_fullscreen,_ein_set_fullscreen,_ein_frames,_ein_gl,_ein_screen,_ein_width,_ein_height,_ein_audio_rate,_ein_audio_render,_malloc
