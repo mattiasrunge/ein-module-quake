@@ -74,6 +74,11 @@ RUN git -C /src apply /src/menu.patch
 COPY controls.patch /src/
 RUN git -C /src apply /src/controls.patch
 
+# centerview levels the view at once, as Quake II's does, rather than starting a drift towards it,
+# which mouse look stops each frame and which waits for the player to stand on the ground.
+COPY centerview.patch /src/
+RUN git -C /src apply /src/centerview.patch
+
 # The WebGL 2 renderer (gl_*.c) draws in place of the software renderer while the player has chosen it
 # (vid_renderer, Video Options): R_RenderView, R_NewMap and the particles hand over to it, the BSP's
 # textures and surfaces keep what it built of them, and Video Options chooses the renderer and its
@@ -110,7 +115,7 @@ COPY gl_ein.h gl_local.h gl_main.c gl_world.c gl_models.c gl_shaders.c gl_sky.c 
 # beside a running EiN.
 ENV EMCC_CORES=2
 RUN sh build.sh \
-  && echo "quakegeneric ${QUAKEGENERIC_COMMIT} with resolution.patch, scale.patch, files.patch, long-strings.patch, connect.patch, menu.patch, controls.patch, webgl.patch, watervis.patch, lerp.patch, protocol.patch and bsp2.patch, id Software's Quake ${QUAKE_COMMIT}'s WinQuake sound and datagram driver, modes up to 1920x1200, a WebGL 2 renderer beside the software one: the game and its dedicated server; emsdk 6.0.13" > /out/quake-build.txt
+  && echo "quakegeneric ${QUAKEGENERIC_COMMIT} with resolution.patch, scale.patch, files.patch, long-strings.patch, connect.patch, menu.patch, controls.patch, centerview.patch, webgl.patch, watervis.patch, lerp.patch, protocol.patch and bsp2.patch, id Software's Quake ${QUAKE_COMMIT}'s WinQuake sound and datagram driver, modes up to 1920x1200, a WebGL 2 renderer beside the software one: the game and its dedicated server; emsdk 6.0.13" > /out/quake-build.txt
 
 FROM scratch
 COPY --from=build /out/ /
