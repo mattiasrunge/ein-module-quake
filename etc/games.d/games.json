@@ -106,6 +106,7 @@
       ],
       "modes": ["deathmatch"]
     },
+    "limits": { "frags": true, "minutes": true, "modes": ["deathmatch"] },
     "transport": "server"
   }
 }

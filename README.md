@@ -316,7 +316,11 @@ on: choose the map, deathmatch (everyone against everyone) or cooperative
 (together against the monsters), and how many may play, from 2 to 16, and for a
 Quake II or Quake III deathmatch its bots (below). A Quake
 III game is hosted as a deathmatch, its free for all; it has no cooperative
-game. While it
+game. A deathmatch ends when a player reaches its frag limit, 20 unless its host
+says otherwise, or when its time limit runs out, none unless its host sets one;
+0 is no limit. The scores are shown, and the next map begins: in Quake II and
+Quake III the same map again, in Quake the map its exit leads to, the start map
+for a deathmatch map without one. While it
 runs, **Play** enters the game on it, for everyone here who has the game, and
 says whose server it is and who plays; the one who started it, or an
 administrator, has **Stop server**, which drops everyone in it. A server nobody
@@ -413,11 +417,11 @@ folder alone, which is all they read.
 The games module's commands host, list, join and stop the games, of this module
 as of any other; a game is the module's name and the game's folder:
 
-| Command                                                                  | What it does                                                                                                                                              |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `games-host quake <game> [map] [--max N] [--mode M] [--bots S --fill F]` | Hosts a game (`--mode deathmatch` or `coop`) and prints its id once its server runs; a Quake II deathmatch with bots of skill `S`, 1 to 5, until `F` play |
-| `games-servers [--module quake]`                                         | Lists the hosted games, with who plays in each                                                                                                            |
-| `games-join <id>`, `games-stop <id>`                                     | The way into a game, and stopping it                                                                                                                      |
+| Command                                                                                          | What it does                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `games-host quake <game> [map] [--max N] [--mode M] [--bots S --fill F] [--frags N --minutes T]` | Hosts a game (`--mode deathmatch` or `coop`) and prints its id once its server runs; a Quake II deathmatch with bots of skill `S`, 1 to 5, until `F` play; a deathmatch ends at `N` frags (20 when not given) or after `T` minutes (none when not given), 0 for no limit |
+| `games-servers [--module quake]`                                                                 | Lists the hosted games, with who plays in each                                                                                                                                                                                                                           |
+| `games-join <id>`, `games-stop <id>`                                                             | The way into a game, and stopping it                                                                                                                                                                                                                                     |
 
 The game's own console works as well: `status`, `say`, `kill`, and on a Quake
 III server `addbot <name> [skill]` and `removebot <player number>`, which its

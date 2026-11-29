@@ -49,6 +49,14 @@ const QUAKE3_HOME = '/home';
  */
 const hostname = (info: ServerInfo): string => info.startedBy;
 
+/**
+ * What ends a match on every engine's server, as the cvars that set it: the frags a player reaches
+ * (fraglimit) and the minutes played (timelimit), 0 for none. Quake's takes a cvar by its name alone.
+ */
+const limits = (info: ServerInfo, set: boolean): string[] =>
+  ([['fraglimit', info.limits?.frags], ['timelimit', info.limits?.minutes]] as const)
+    .flatMap(([cvar, value]) => value === undefined ? [] : set ? ['+set', cvar, String(value)] : [`+${cvar}`, String(value)]);
+
 const SPECS: Record<EngineName, ServerSpec> = {
   quake2: {
     folder: () => '/baseq2',
@@ -76,6 +84,7 @@ const SPECS: Record<EngineName, ServerSpec> = {
       'maxclients',
       String(info.maxPlayers),
       ...(info.bots ? ['+set', 'bot_minplayers', String(info.bots.fill), '+set', 'bot_skill', info.bots.skill] : []),
+      ...limits(info, true),
       '+map',
       info.map,
     ],
@@ -89,7 +98,17 @@ const SPECS: Record<EngineName, ServerSpec> = {
     modes: ['deathmatch', 'coop'],
     args: (
       info,
-    ) => ['quake', '-dedicated', String(info.maxPlayers), '+hostname', hostname(info), ...(info.mode === 'coop' ? ['+deathmatch', '0', '+coop', '1'] : []), '+map', info.map],
+    ) => [
+      'quake',
+      '-dedicated',
+      String(info.maxPlayers),
+      '+hostname',
+      hostname(info),
+      ...(info.mode === 'coop' ? ['+deathmatch', '0', '+coop', '1'] : []),
+      ...limits(info, false),
+      '+map',
+      info.map,
+    ],
   },
   quake3: {
     folder: (info) => `${QUAKE3_BASE}/${gamedirOf(info.game, info.title)}`,
@@ -136,6 +155,7 @@ const SPECS: Record<EngineName, ServerSpec> = {
       'sv_hostname',
       hostname(info),
       ...(info.bots ? ['+set', 'bot_minplayers', String(info.bots.fill), '+set', 'g_spSkill', info.bots.skill] : []),
+      ...limits(info, true),
       '+map',
       info.map,
     ],
