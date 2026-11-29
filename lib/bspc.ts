@@ -93,8 +93,10 @@ export function exitsOf(bsp: Uint8Array): string[] {
 export type AreasSupply = {
   /** The folder of the game in `GAMES`. */
   game: string;
+  /** Whether the game has the map. */
+  has(map: string): boolean;
   /** The map's bytes, as the server reads it, or none when the game has no such map. */
-  bspOf(map: string): Uint8Array | undefined;
+  read(map: string): Promise<Uint8Array | undefined>;
   /** The map the server plays now. */
   playing(): string;
   /** Hands the areas `aas` of `map` to the running server. */
@@ -113,20 +115,20 @@ export type AreasSupply = {
  */
 export async function supplyAreas(cmd: Command, supply: AreasSupply): Promise<void> {
   const exits = new Map<string, string[]>();
-  const linked = (map: string) => {
+  const linked = async (map: string) => {
     let to = exits.get(map);
     if (!to) {
-      const bsp = supply.bspOf(map);
-      to = bsp ? exitsOf(bsp).filter((other) => supply.bspOf(other)) : [];
+      const bsp = await supply.read(map);
+      to = bsp ? exitsOf(bsp).filter((other) => supply.has(other)) : [];
       exits.set(map, to);
     }
     return to;
   };
   // The maps the game comes to from `from`, each with how many exits away, nearest first.
-  const ahead = (from: string) => {
+  const ahead = async (from: string) => {
     const found = new Map([[from, 0]]);
     for (const [map, steps] of found) {
-      for (const to of linked(map)) if (!found.has(to)) found.set(to, steps + 1);
+      for (const to of await linked(map)) if (!found.has(to)) found.set(to, steps + 1);
     }
     return found;
   };
@@ -137,14 +139,18 @@ export async function supplyAreas(cmd: Command, supply: AreasSupply): Promise<vo
     const playing = supply.playing();
     if (playing !== last) given.add(playing);
     last = playing;
-    const next = [...ahead(playing)].find(([map, steps]) => !done.has(map) || (steps <= SUPPLY_EXITS && !given.has(map)));
+    const next = [...await ahead(playing)].find(([map, steps]) => !done.has(map) || (steps <= SUPPLY_EXITS && !given.has(map)));
     if (!next) {
       await new Promise((resolve) => setTimeout(resolve, SUPPLY_IDLE_MS));
       continue;
     }
     const [map, steps] = next;
-    const bsp = supply.bspOf(map)!;
     done.add(map);
+    const bsp = await supply.read(map);
+    if (!bsp) {
+      given.add(map);
+      continue;
+    }
     // Further on, the areas are only made, for when the game comes nearer.
     if (steps > SUPPLY_EXITS) {
       if (!(await areasKept(cmd, supply.game, map, bsp))) await mapAreas(cmd, supply.game, map, bsp, supply.log);

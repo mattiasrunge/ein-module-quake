@@ -15,7 +15,7 @@ import type { EngineName } from './api.ts';
 import { mapAreas, supplyAreas } from './bspc.ts';
 import { gameFiles } from './catalog.ts';
 import { gamedirOf, GAMES } from './games.ts';
-import { openReader, packPak, PAK_HEADER_SIZE, pakDirectory, pakEntries, readWhole } from './paks.ts';
+import { openReader, packPak, PAK_HEADER_SIZE, pakDirectory, pakEntries, pakFiles, readWhole } from './paks.ts';
 import { trimPk3 } from './pk3.ts';
 
 /** Where the module is in EiN's tree: the servers' engines in `assets/`. */
@@ -189,8 +189,7 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
   if (!spec.modes.includes(info.mode)) throw new Error(`${info.title} is hosted in ${spec.modes.join(' or ')}, not ${info.mode}`);
   const { paks, files } = await gameData(cmd, info, spec);
   const bots = spec.bots?.(info) ?? false;
-  const bspOf = (map: string) => mapFile(paks, files, `maps/${map}.bsp`);
-  const bsp = bots ? bspOf(info.map) : undefined;
+  const bsp = bots ? mapFile(paks, files, `maps/${info.map}.bsp`) : undefined;
   const aas = bsp && await mapAreas(cmd, info.game, info.map, bsp, io.log);
   if (aas) files.push({ name: `maps/${info.map}.aas`, data: aas });
   const folder = spec.folder(info);
@@ -210,9 +209,10 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
   });
   if (!bots) return game;
   let stopped = false;
+  const maps = await gameMaps(cmd, info.game);
   void supplyAreas(cmd, {
     game: info.game,
-    bspOf,
+    ...maps,
     playing: () => playing,
     give: (map, data) => game.write(`${folder}/maps/${map}.aas`, data),
     stopped: () => stopped,
@@ -225,6 +225,36 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
       game.stop();
     },
   };
+}
+
+/**
+ * The maps of the game in the folder `game`, read from its paks and its folder when asked for, as
+ * Quake II's file system finds them: the last pak that has one, else the folder. The paks' bytes
+ * the server was given are its own by then.
+ */
+async function gameMaps(cmd: Command, game: string): Promise<{ has(map: string): boolean; read(map: string): Promise<Uint8Array | undefined> }> {
+  const folder = `${GAMES}/${game}`;
+  const found = await gameFiles(cmd, folder);
+  const where = new Map<string, () => Promise<Uint8Array>>();
+  for (const pak of found.paks) {
+    for (const [name, entry] of await pakFiles(cmd, `${folder}/${pak}`)) {
+      const map = /^maps\/([^/]+)\.bsp$/.exec(name)?.[1];
+      if (!map) continue;
+      where.set(map, async () => {
+        const reader = await openReader(cmd, `${folder}/${pak}`);
+        try {
+          return await reader.read(entry.at, entry.size);
+        } finally {
+          await reader.close();
+        }
+      });
+    }
+  }
+  for (const name of found.files) {
+    const map = /^maps\/([^/]+)\.bsp$/i.exec(name)?.[1]?.toLowerCase();
+    if (map && !where.has(map)) where.set(map, () => readWhole(cmd, `${folder}/${name}`));
+  }
+  return { has: (map) => where.has(map), read: async (map) => await where.get(map)?.() };
 }
 
 /** Files by their names in a game folder, and their bytes. */
