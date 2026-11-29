@@ -16,6 +16,9 @@ export const WEAPONS: Record<EngineName, { next: string; prev: string }> = {
   quake3: { next: 'weapnext', prev: 'weapprev' },
 };
 
+/** What the right mouse button does in each engine's games: it walks forward, but zooms in Quake 3, where a railgun is aimed. */
+const RIGHT: Record<EngineName, string> = { quake: '+forward', quake2: '+forward', quake3: '+zoom' };
+
 /** The command bound to each key in a configuration's text, by the key's name upper-cased (`W`, `MWHEELUP`). */
 export function bindsOf(config: string): Map<string, string> {
   const binds = new Map<string, string>();
@@ -28,8 +31,9 @@ export function bindsOf(config: string): Map<string, string> {
 /**
  * The binds every game is played with alike, unless the player's configuration `config` has chosen
  * otherwise: the wheel the weapons, up the next and down the one before, and the right button
- * forward. A wheel bound to nothing, or the other way round as Quake 3's own default.cfg binds it,
- * is no player's choice, nor is a right button bound to nothing or to Quake 3's strafe.
+ * forward in Quake and Quake II and the zoom in Quake 3 (`RIGHT`). A wheel bound to nothing, or the
+ * other way round as Quake 3's own default.cfg binds it, is no player's choice, nor is a right
+ * button bound to nothing or to Quake 3's strafe.
  */
 export function sharedBinds(family: EngineName, config: string | undefined): string[] {
   const { next, prev } = WEAPONS[family];
@@ -41,7 +45,7 @@ export function sharedBinds(family: EngineName, config: string | undefined): str
   const rightChosen = right && !(family === 'quake3' && right === '+strafe');
   return [
     ...(wheelChosen ? [] : [`bind mwheelup "${next}"`, `bind mwheeldown "${prev}"`]),
-    ...(rightChosen ? [] : ['bind mouse2 "+forward"']),
+    ...(rightChosen ? [] : [`bind mouse2 "${RIGHT[family]}"`]),
   ];
 }
 
@@ -102,7 +106,7 @@ const DEFAULTS: Record<EngineName, Record<string, string>> = {
     SHIFT: '+speed',
     CTRL: '+attack',
     MOUSE1: '+attack',
-    MOUSE2: '+forward',
+    MOUSE2: '+zoom',
     MOUSE3: '+zoom',
   },
 };

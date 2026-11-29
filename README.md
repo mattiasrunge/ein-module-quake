@@ -104,11 +104,12 @@ you choose instead, without its demos and menus.
 
 Click the game to give it the mouse and the keyboard: the browser hides the
 pointer and the mouse turns and looks, as players have played since (`+mlook`
-in Quake, free look in Quake II). The left button fires, the right button walks
-forward, and the wheel changes weapon, up to the next and down to the one before,
-in all three games. WASD or
-the arrows move, Space jumps, Shift runs, Alt strafes, Escape opens the game's
-menu, and the key under Escape (`` ` ``) its console. While the game has the
+in Quake, free look in Quake II). The left button fires and the wheel changes
+weapon, up to the next and down to the one before, in all three games; the right
+button walks forward in Quake and Quake II, and zooms in Quake III, as long as it
+is held, to aim the railgun. WASD or the arrows move, Space jumps, Shift runs,
+Alt strafes, Escape opens the game's menu, and the key under Escape (`` ` ``)
+its console. While the game has the
 mouse or the focus it takes its keys before EiN does, Alt+letter included. Quit
 in the game's menu leaves the page as it was before **Play**.
 
@@ -165,9 +166,12 @@ A player who has played before starts with their own settings: the game's
 WASD keys, free look, always run and the crosshair are only the first settings
 of a player who has none yet. The wheel is the weapons' too for a player whose
 settings leave it unbound, or bound the other way round, as Quake III's own
-defaults have it, and the right button walks forward for a player whose settings
-leave it unbound or strafing, as Quake III's own defaults have it. Until you choose a name in the game's
-**Multiplayer** menu, you play under your account's.
+defaults have it, and the right button walks forward, or zooms in Quake III, for
+a player whose settings leave it unbound or strafing, as Quake III's own defaults
+have it; a right button bound to anything else is the player's own choice, which
+**Setup** > **Controls** > **Look** > **zoom view** changes in Quake III. Until
+you choose a name in the game's **Multiplayer** menu, you play under your
+account's.
 
 The game's frame is 1280 by 720 in Quake and Quake II, and 1920 by 1080 in
 Quake III, until you choose another size, which the game keeps; a player who has
