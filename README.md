@@ -41,6 +41,15 @@ range requests, so a game starts without downloading all of it: a level of the
 whole Quake II reads some 18 MB of its 208, one of Quake some 13 MB of its 53.
 The browser keeps what it read, so the next start reads it from there.
 
+The engine waits for each such read, the whole game with it. So in Quake III a
+player's model and sounds, a bot's or another player's, are fetched in the
+background as soon as the server says they play (`ui/quake/players.ts`), before
+the game loads them: it does when it shows the scores, the first time you die
+say, so the game no longer stops for a second or two to fetch them there. When
+you add a bot to a game in your own browser, the game loads its model at once;
+that waits until it is fetched, at most five seconds, so the bot looks like
+another player for a moment rather than the game standing still.
+
 The module tells the games apart by what their paks hold: a folder of pk3s is a
 Quake 3 game. Its adapter (`ui/adapter.ts`) starts the game's engine, from the
 module's `assets/` directory, in the worker, and hands it to the games module's
@@ -530,6 +539,7 @@ them, and **music** turns the music on and off.
 | `ui/quake/keys.ts`                                                                | Browser key codes and mouse buttons to Quake's, and to Quake III's, which are Yamagi Quake II's too, with the characters they type; a bind's key's code, the touch controls' for the mouse too.                                  |
 | `ui/quake/binds.ts`                                                               | The player's binds in config.cfg and q3config.cfg, the binds of a player who has none yet, and the binds every game shares: the wheel's and the right button's.                                                                  |
 | `ui/quake/touch.ts`                                                               | The touch controls beside the game on a touch screen, each pressing the player's key for its action, and how far a finger dragged over the game looks.                                                                           |
+| `ui/quake/players.ts`                                                             | Quake III's players' models and sounds, found in the game's pk3s and fetched in the background as the engine names them.                                                                                                         |
 | `ui/quake/pad.tsx`                                                                | The keys' drawing the games page shows: the player's binds on the keyboard and the mouse.                                                                                                                                        |
 | `bin/quake-games`                                                                 | Lists the games with their titles, engines, title art, paks, maps and music, and the free ones not fetched yet, for the Games page, a game's page and the card's choice of game.                                                 |
 | `lib/games.ts`, `lib/api.ts`                                                      | Where the games are, which engine plays a game, its maps and music, the games known by name, the free games offered, and the shape `quake-games` answers in.                                                                     |
@@ -579,7 +589,7 @@ them, and **music** turns the music on and off.
 | `engine/quake2/video.patch`                                                       | Makes the Video menu the page's: the two renderers, modes up to 1920 by 1200, fullscreen yes or no, no vertical sync or multisampling.                                                                                           |
 | `engine/quake2/signatures.patch`                                                  | Declares the speed meter's `GetPlayerSpeed` as it is defined, which WebAssembly holds it to.                                                                                                                                     |
 | `engine/quake2/net_ein.c`, `engine/quake2/server_ein.c`, `engine/quake2/build.sh` | Quake II's network, its dedicated server's platform layer, and the build of the game, with its game code and two renderers, and the server.                                                                                      |
-| `engine/quake3/quake3_ein.c`                                                      | ioquake3's platform layer for the page: start-up, a frame a tick, keys, characters, the mouse, and whether the console is up and the frame fullscreen.                                                                           |
+| `engine/quake3/quake3_ein.c`                                                      | ioquake3's platform layer for the page: start-up, a frame a tick, keys, characters, the mouse, whether the console is up and the frame fullscreen, and the players' models to fetch ahead.                                       |
 | `engine/quake3/glimp_ein.c`                                                       | Quake III's OpenGL: a WebGL 2 context on the page's canvas for the OpenGL 2 renderer, at the video mode's size or the screen's, and the modes the menus list.                                                                    |
 | `engine/quake3/snd_ein.c`, `engine/quake3/net_ein.c`                              | Quake III's sound card, as Quake's, and its network over the page's or the worker's.                                                                                                                                             |
 | `engine/quake3/server_ein.c`, `engine/quake3/build.sh`                            | Quake III's dedicated server's platform layer, and the build of the game and the server.                                                                                                                                         |
@@ -593,6 +603,7 @@ them, and **music** turns the music on and off.
 | `engine/quake3/openarena-graphics.patch`                                          | The same for OpenArena 0.8.8's Setup > System, without its bloom too.                                                                                                                                                            |
 | `engine/quake3/bots.patch`                                                        | Has the dedicated server take a player's `addbot` and `removebot`, and the in-game menu's Add Bots and Remove Bots send them on a server EiN hosts, rather than greyed out.                                                      |
 | `engine/quake3/openarena-bots.patch`                                              | The same for OpenArena 0.8.8's in-game menu.                                                                                                                                                                                     |
+| `engine/quake3/players.patch`                                                     | Hands the platform layer each config string the server sends, a player's for their model to be fetched, and holds back the game's loading the players' models it put off while they are fetched.                                 |
 | `engine/quake3/qvms.sh`                                                           | Compiles the menus and game code the module brings to QVMs with ioquake3's compiler and packs them.                                                                                                                              |
 | `assets/icon.svg`                                                                 | The Q of Quake, drawn for the module: its icon on the Games page and the dashboard card's, filled with the text colour.                                                                                                          |
 | `assets/quake.js`, `assets/quake.wasm`, `assets/quake2.js`, `assets/quake2.wasm`  | The built engines, committed, since a module is installed as its repository stands. `assets/quake-build.txt` and `assets/quake2-build.txt` say what built them.                                                                  |
@@ -639,7 +650,8 @@ The source of `assets/quake3.wasm` is ioquake3 at the commit
 `engine/quake3/Containerfile` pins, with `engine/quake3/main.patch`,
 `engine/quake3/frame.patch`, `engine/quake3/config.patch`,
 `engine/quake3/cdkey.patch`, `engine/quake3/truncate.patch`,
-`engine/quake3/graphics.patch` and `engine/quake3/bots.patch` applied and the
+`engine/quake3/graphics.patch`, `engine/quake3/bots.patch` and
+`engine/quake3/players.patch` applied and the
 `engine/quake3/` files added; it builds ioquake3's sources itself
 (`engine/quake3/build.sh`) rather than with ioquake3's CMake, which builds the
 browser's game with SDL and no dedicated server. `assets/quake3-ui.pk3` and

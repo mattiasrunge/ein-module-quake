@@ -1,0 +1,52 @@
+diff --git a/code/client/cl_cgame.c b/code/client/cl_cgame.c
+index bfa0bea..13ebdfa 100644
+--- a/code/client/cl_cgame.c
++++ b/code/client/cl_cgame.c
+@@ -246,6 +246,10 @@ void CL_ConfigstringModified( void ) {
+ 		CL_SystemInfoChanged();
+ 	}
+ 
++#ifdef EIN
++	// a player's model is fetched ahead of the game's loading it
++	Sys_EinConfigstring( index, s );
++#endif
+ }
+ 
+ 
+@@ -321,6 +325,17 @@ rescan:
+ 		goto rescan;
+ 	}
+ 
++#ifdef EIN
++	// the game's loading the players' models it put off, which a server
++	// running in this game asks for as soon as a bot joins, waits for them
++	// to be fetched (quake3_ein.c): the game is handed an empty command
++	// meanwhile, which it takes as one the engine kept for itself
++	if ( !strcmp( cmd, "loaddefered" ) && Sys_EinHoldDeferred() ) {
++		Cmd_TokenizeString( "" );
++		return qtrue;
++	}
++#endif
++
+ 	if ( !strcmp( cmd, "cs" ) ) {
+ 		CL_ConfigstringModified();
+ 		// reparse the string, because CL_ConfigstringModified may have done another Cmd_TokenizeString()
+diff --git a/code/client/client.h b/code/client/client.h
+index b2954d5..6ca7248 100644
+--- a/code/client/client.h
++++ b/code/client/client.h
+@@ -523,6 +523,14 @@ void CL_Voip_f( void );
+ void CL_SystemInfoChanged( void );
+ void CL_ParseServerMessage( msg_t *msg );
+ 
++#ifdef EIN
++// The platform layer's (quake3_ein.c): a config string came or changed,
++// and whether the game's loading the players' models it put off is to
++// wait for them to be fetched.
++void Sys_EinConfigstring( int index, const char *s );
++qboolean Sys_EinHoldDeferred( void );
++#endif
++
+ //====================================================================
+ 
+ void	CL_ServerInfoPacket( netadr_t from, msg_t *msg );

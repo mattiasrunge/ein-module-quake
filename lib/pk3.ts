@@ -14,8 +14,11 @@ export type Pk3Entry = { name: string; method: number; packed: number; size: num
 /** The longest the end of central directory record is: 22 bytes and a comment of up to 65535. */
 const END_MAX = 22 + 65535;
 
-/** A pk3 open to read pieces of: the file's size and a reader. */
-type Pk3 = { size: number; read(at: number, length: number): Promise<Uint8Array>; close(): Promise<void> };
+/** A pk3 to read pieces of: the file's size and a reader, EiN's file or a game's in its engine's file system. */
+export type Pk3Source = { size: number; read(at: number, length: number): Promise<Uint8Array> };
+
+/** A pk3 open to read pieces of, closed once read. */
+type Pk3 = Pk3Source & { close(): Promise<void> };
 
 /** Open the pk3 at `path`. */
 async function openPk3(cmd: Command, path: string): Promise<Pk3> {
@@ -23,8 +26,8 @@ async function openPk3(cmd: Command, path: string): Promise<Pk3> {
   return { size, ...await openReader(cmd, path) };
 }
 
-/** The files in an open pk3, by their lower-case paths; none when it is not a zip file. */
-async function entriesOf(pk3: Pk3): Promise<Map<string, Pk3Entry>> {
+/** The files in a pk3, by their lower-case paths; none when it is not a zip file. Only its end and its central directory are read. */
+export async function pk3Entries(pk3: Pk3Source): Promise<Map<string, Pk3Entry>> {
   const files = new Map<string, Pk3Entry>();
   const tail = await pk3.read(Math.max(0, pk3.size - END_MAX), Math.min(pk3.size, END_MAX));
   const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
@@ -58,7 +61,7 @@ async function entriesOf(pk3: Pk3): Promise<Map<string, Pk3Entry>> {
 export async function pk3Files(cmd: Command, path: string): Promise<Map<string, Pk3Entry>> {
   const pk3 = await openPk3(cmd, path);
   try {
-    return await entriesOf(pk3);
+    return await pk3Entries(pk3);
   } finally {
     await pk3.close();
   }
@@ -92,7 +95,7 @@ export async function readPk3File(cmd: Command, path: string, entry: Pk3Entry): 
 export async function trimPk3(cmd: Command, path: string, keep: (name: string) => boolean): Promise<Uint8Array> {
   const pk3 = await openPk3(cmd, path);
   try {
-    const kept = [...(await entriesOf(pk3)).entries()].filter(([name]) => keep(name)).map(([, entry]) => entry);
+    const kept = [...(await pk3Entries(pk3)).entries()].filter(([name]) => keep(name)).map(([, entry]) => entry);
     const locals: Uint8Array[] = [];
     const directory: Uint8Array[] = [];
     let at = 0;

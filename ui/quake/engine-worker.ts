@@ -4,8 +4,11 @@
  * a time as it asks for them. Quake 3 draws on the worker's canvas with WebGL; Quake and Quake II
  * draw on it with WebGL too, or leave a frame of R, G, B, A bytes in their memory, as the player
  * chooses their renderer (`_ein_gl` says which drew the last frame), put on a canvas of its own.
+ * Quake 3 names the players' models as they come, which are fetched before it loads them
+ * (`players.ts`).
  */
-import { argv, type EmscriptenModule, type Engine, FrameCanvas, heapSound, keptPath, serveEngine, startEmscripten } from '@games/engine';
+import { argv, type EmscriptenFS, type EmscriptenModule, type Engine, FrameCanvas, heapSound, keptPath, serveEngine, startEmscripten } from '@games/engine';
+import { PlayerModels, type PlayersFS } from './players.ts';
 import type { QuakeStart } from './start.ts';
 
 /** The widest frame Quake II and Quake 3 draw at the screen's size, whatever the screen: wider takes more of the GPU than it shows. */
@@ -18,6 +21,7 @@ const MAX_WIDTH = 1920;
  * that or leave their frame in `_ein_screen`, as `_ein_gl` says of their last frame.
  */
 type QuakeModule = EmscriptenModule & {
+  FS: EmscriptenFS & PlayersFS;
   _ein_start(argc: number, argv: number, ...rest: number[]): void;
   _ein_tick(): void;
   _ein_key(pressed: number, key: number): void;
@@ -44,6 +48,8 @@ let webgl = false;
 let soft: FrameCanvas | undefined;
 let drawn = 0;
 let sound: ((count: number) => Int16Array<ArrayBuffer>) | undefined;
+/** Quake 3's players' models, fetched as the engine names them. */
+let players: PlayerModels | undefined;
 
 /** The mouse's movement the engine has not had yet: it takes whole pixels, and a finger dragged slowly over a touch screen moves less than one between events. */
 const unsent = { x: 0, y: 0 };
@@ -80,8 +86,9 @@ const engine: Engine<QuakeStart> = {
       // A path the game wrote is its own folder first (`./id1/s0.sav`, `./baseq2/save/s1`,
       // `baseoa/q3config.cfg`), which is `writes` in the engine's file system.
       written: (path) => ({ path: `${writes}/${keptPath(path, 1)}`, name: keptPath(path, 1) }),
-      module: { einDisplay: () => size },
+      module: { einDisplay: () => size, einPlayer: (model: string) => players?.seen(model), einFetching: () => players?.fetching ?? 0 },
     });
+    if (family === 'quake3') players = new PlayerModels(quake.FS, boot.lazy.map((file) => file.path));
     if (boot.sampleRate) {
       quake._ein_audio_rate(boot.sampleRate);
       sound = heapSound(quake, (at, count) => quake._ein_audio_render(at, count));

@@ -28,7 +28,10 @@ See the GNU General Public License for more details.
 // snd_ein.c, the network net_ein.c. After each tick the worker asks ein_menu
 // whether the page is to give the mouse back, and ein_fullscreen whether to
 // show the frame fullscreen, which the game's options set; ein_set_fullscreen
-// tells the game the browser left fullscreen itself.
+// tells the game the browser left fullscreen itself. A player's model, as
+// the server says who plays, is fetched in the background before the game
+// loads it (ui/quake/players.ts), and the load the game is asked for at
+// once waits for it (players.patch).
 
 #include <emscripten.h>
 
@@ -49,6 +52,67 @@ EM_JS(void, ein_wrote, (const char *path), {
 void Sys_Wrote(const char *path)
 {
 	ein_wrote(path);
+}
+
+// The game code's CS_PLAYERS (bg_public.h): each player's config string,
+// one a client, the same in Quake III Arena's and OpenArena's.
+#define EIN_CS_PLAYERS (32 + MAX_MODELS + MAX_SOUNDS)
+
+// The longest the game's loading the players' models it put off waits for
+// them; what is still missing then it reads as it loads them.
+#define EIN_DEFERRED_WAIT 5000
+
+// The worker fetches a model's files, models/players/<model>/ and
+// sound/player/<model>/, in the background, once a model; and says how
+// many models it is still fetching.
+EM_JS(void, ein_player, (const char *model), {
+	if (Module.einPlayer) Module.einPlayer(UTF8ToString(model));
+});
+
+EM_JS(int, ein_fetching, (void), {
+	return Module.einFetching ? Module.einFetching() : 0;
+});
+
+// Whether the game's loading the players' models it put off waits, and
+// since when.
+static qboolean deferredHeld;
+static int deferredSince;
+
+// A config string came or changed (cl_cgame.c): for a player's, their
+// model and head model ("sarge/default") are fetched ahead of the game's
+// loading them, which it puts off until it shows the scores
+// (cg_deferPlayers), the first time a player dies say.
+void Sys_EinConfigstring(int index, const char *s)
+{
+	static const char *keys[] = { "model", "hmodel" };
+	char model[MAX_QPATH], *skin;
+	int i;
+
+	if (index < EIN_CS_PLAYERS || index >= EIN_CS_PLAYERS + MAX_CLIENTS)
+		return;
+	for (i = 0; i < 2; i++)
+	{
+		Q_strncpyz(model, Info_ValueForKey(s, keys[i]), sizeof(model));
+		skin = strchr(model, '/');
+		if (skin)
+			*skin = 0;
+		if (model[0])
+			ein_player(model);
+	}
+}
+
+// The server asked the game to load the players' models it put off now,
+// as one running in this game does as soon as a bot joins: while any is
+// being fetched, it waits (ein_tick), so the game does not stop to read
+// them.
+qboolean Sys_EinHoldDeferred(void)
+{
+	if (!ein_fetching())
+		return qfalse;
+	if (!deferredHeld)
+		deferredSince = Sys_Milliseconds();
+	deferredHeld = qtrue;
+	return qtrue;
 }
 
 // The page hands keys and the mouse over as they come (ein_key, ein_mouse),
@@ -79,10 +143,18 @@ void ein_start(int argc, char **argv)
 	Sys_Main(argc, argv);
 }
 
-// Run a frame, when one is due.
+// Run a frame, when one is due. A held load of the players' models goes
+// on, as the game's own loaddeferred, once they are here or it has waited
+// long enough.
 EMSCRIPTEN_KEEPALIVE
 void ein_tick(void)
 {
+	if (deferredHeld && (!ein_fetching() || Sys_Milliseconds() - deferredSince > EIN_DEFERRED_WAIT))
+	{
+		deferredHeld = qfalse;
+		if (clc.state == CA_ACTIVE)
+			Cbuf_AddText("loaddeferred\n");
+	}
 	Com_Frame();
 }
 
