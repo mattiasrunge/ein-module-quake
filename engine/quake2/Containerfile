@@ -76,7 +76,8 @@ RUN git -C /src apply /src/signatures.patch
 # The bots of a hosted deathmatch: the server seats each as a client nothing is sent to, gives a
 # person a bot's place when every place is taken, and begins them on a new map; its game code plays
 # them (EIN_BOTS: bots/), and says in configstrings which bots there are and which play, for the
-# Multiplayer menu, which adds them and takes them out on a server that has them.
+# Multiplayer menu, which adds them and takes them out on a server that has them. A player's sound
+# heard before the player was seen, a bot's out of sight mostly, is in the player's own voice.
 COPY bots.patch /src/
 RUN git -C /src apply /src/bots.patch
 

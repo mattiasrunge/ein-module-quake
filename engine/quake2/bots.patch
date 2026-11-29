@@ -265,6 +265,41 @@ index cec1d48..1db367b 100644
  /*
   * KEYS MENU
   */
+diff --git a/src/client/sound/sound.c b/src/client/sound/sound.c
+index f7b9a0e..b8bbe99 100644
+--- a/src/client/sound/sound.c
++++ b/src/client/sound/sound.c
+@@ -747,7 +747,7 @@ GetModelName(const char *cs, char *model, size_t n)
+ }
+ 
+ static sfx_t *
+-S_RegisterSexedSound(const entity_state_t *ent, const char *base)
++S_RegisterSexedSound(int entnum, const char *base)
+ {
+ 	sfx_t *sfx;
+ 	char model[MAX_QPATH];
+@@ -755,8 +755,10 @@ S_RegisterSexedSound(const entity_state_t *ent, const char *base)
+ 	char *cs;
+ 	int n;
+ 
+-	/* determine what model the client is using */
+-	n = ent->number;
++	/* determine what model the client is using: the player's whose
++	   entity the sound comes from, which a player out of sight (a bot,
++	   mostly) has sent no state of yet */
++	n = entnum;
+ 
+ 	if (n > 0 && n <= CL_MaxClients())
+ 	{
+@@ -1127,7 +1129,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
+ 
+ 	if (sfx->name[0] == '*')
+ 	{
+-		sfx = S_RegisterSexedSound(&cl_entities[entnum].current, sfx->name);
++		sfx = S_RegisterSexedSound(entnum, sfx->name);
+ 
+ 		if (!sfx)
+ 		{
 diff --git a/src/common/header/common.h b/src/common/header/common.h
 index 6a6f2cd..56639e8 100644
 --- a/src/common/header/common.h
