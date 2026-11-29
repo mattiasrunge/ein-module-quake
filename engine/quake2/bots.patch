@@ -1,0 +1,708 @@
+diff --git a/src/client/menu/menu.c b/src/client/menu/menu.c
+index cec1d48..1db367b 100644
+--- a/src/client/menu/menu.c
++++ b/src/client/menu/menu.c
+@@ -56,6 +56,10 @@ static void M_Menu_Credits_f(void);
+ static void M_Menu_Mods_f(void);
+ static void M_Menu_Multiplayer_f(void);
+ static void M_Menu_Multiplayer_Keys_f(void);
++#ifdef EIN
++static void M_Menu_Bots_f(void);
++static qboolean M_ServerHasBots(void);
++#endif
+ static void M_Menu_JoinServer_f(void);
+ static void M_Menu_AddressBook_f(void);
+ static void M_Menu_StartServer_f(void);
+@@ -825,6 +829,9 @@ static menuaction_s s_join_network_server_action;
+ static menuaction_s s_start_network_server_action;
+ static menuaction_s s_player_setup_action;
+ static menuaction_s s_customize_options_action;
++#ifdef EIN
++static menuaction_s s_bots_action;
++#endif
+ 
+ static void
+ Multiplayer_MenuDraw(void)
+@@ -859,6 +866,14 @@ StartNetworkServerFunc(void *unused)
+ 	M_Menu_StartServer_f();
+ }
+ 
++#ifdef EIN
++static void
++BotsFunc(void *unused)
++{
++	M_Menu_Bots_f();
++}
++#endif
++
+ static void
+ Multiplayer_MenuInit(void)
+ {
+@@ -903,12 +918,27 @@ Multiplayer_MenuInit(void)
+ 	s_player_setup_action.generic.y = 10;
+ 	s_customize_options_action.generic.y = 20;
+ 	Menu_AddItem(&s_multiplayer_menu, (void *)&s_join_network_server_action);
++
++	/* on a server EiN hosts that has bots, they are added and taken
++	   out here */
++	s_bots_action.generic.type = MTYPE_ACTION;
++	s_bots_action.generic.flags = QMF_LEFT_JUSTIFY;
++	s_bots_action.generic.x = 0;
++	s_bots_action.generic.y = 30;
++	s_bots_action.generic.name = " bots";
++	s_bots_action.generic.callback = BotsFunc;
+ #else
+ 	Menu_AddItem(&s_multiplayer_menu, (void *)&s_join_network_server_action);
+ 	Menu_AddItem(&s_multiplayer_menu, (void *)&s_start_network_server_action);
+ #endif
+ 	Menu_AddItem(&s_multiplayer_menu, (void *)&s_player_setup_action);
+ 	Menu_AddItem(&s_multiplayer_menu, (void *)&s_customize_options_action);
++#ifdef EIN
++	if (M_ServerHasBots())
++	{
++		Menu_AddItem(&s_multiplayer_menu, (void *)&s_bots_action);
++	}
++#endif
+ 
+ 	Menu_SetStatusBar(&s_multiplayer_menu, NULL);
+ 
+@@ -931,6 +961,198 @@ M_Menu_Multiplayer_f(void)
+ 	M_PushMenu(&s_multiplayer_menu);
+ }
+ 
++#ifdef EIN
++/*
++ * BOTS MENU
++ *
++ * The bots of the game the player is in, on a server EiN hosts, which says
++ * which bots there are and which play (CS_BOTNAMES, CS_BOTSEATS,
++ * bots.patch): one added at a skill, or one playing taken out, with the
++ * server's addbot and removebot.
++ */
++
++static menuframework_s s_bots_menu;
++static menulist_s s_bots_name_list;
++static menulist_s s_bots_skill_list;
++static menuaction_s s_bots_add_action;
++static menulist_s s_bots_playing_list;
++static menuaction_s s_bots_remove_action;
++static const char *bots_names[MAX_BOTNAMES + 2];
++static const char *bots_playing[MAX_CLIENTS + 1];
++static int bots_numplaying;
++
++/* Whether the server the player is on has bots to add. */
++static qboolean
++M_ServerHasBots(void)
++{
++	return (cls.state == ca_active) && !Com_ServerState() &&
++		cl.configstrings[CS_BOTNAMES][0];
++}
++
++/* The lists as the server says them now: bots come and go while the menu
++   is open. */
++static void
++Bots_MenuRefresh(void)
++{
++	int i, n;
++
++	n = 0;
++	bots_names[n++] = "any";
++
++	for (i = 0; i < MAX_BOTNAMES; i++)
++	{
++		if (cl.configstrings[CS_BOTNAMES + i][0])
++		{
++			bots_names[n++] = cl.configstrings[CS_BOTNAMES + i];
++		}
++	}
++
++	bots_names[n] = NULL;
++
++	if (s_bots_name_list.curvalue >= n)
++	{
++		s_bots_name_list.curvalue = 0;
++	}
++
++	bots_numplaying = 0;
++
++	for (i = 0; i < MAX_CLIENTS; i++)
++	{
++		if (cl.configstrings[CS_BOTSEATS + i][0])
++		{
++			bots_playing[bots_numplaying++] = cl.configstrings[CS_BOTSEATS + i];
++		}
++	}
++
++	n = bots_numplaying;
++
++	if (!n)
++	{
++		bots_playing[n++] = "none";
++	}
++
++	bots_playing[n] = NULL;
++
++	if (s_bots_playing_list.curvalue >= n)
++	{
++		s_bots_playing_list.curvalue = n - 1;
++	}
++}
++
++static void
++AddBotFunc(void *unused)
++{
++	Cbuf_AddText(va("cmd addbot %s %d\n", s_bots_name_list.curvalue ?
++			bots_names[s_bots_name_list.curvalue] : "-",
++			s_bots_skill_list.curvalue + 1));
++}
++
++static void
++RemoveBotFunc(void *unused)
++{
++	Bots_MenuRefresh();
++
++	if (bots_numplaying)
++	{
++		Cbuf_AddText(va("cmd removebot %s\n",
++				bots_playing[s_bots_playing_list.curvalue]));
++	}
++}
++
++static void
++Bots_MenuDraw(void)
++{
++	Bots_MenuRefresh();
++	M_Banner("m_banner_multiplayer");
++	Menu_AdjustCursor(&s_bots_menu, 1);
++	Menu_Draw(&s_bots_menu);
++}
++
++static void
++Bots_MenuInit(void)
++{
++	static const char *skill_names[] =
++	{
++		"easy",
++		"medium",
++		"hard",
++		"harder",
++		"nightmare",
++		0
++	};
++	static qboolean skill_set;
++
++	float scale = SCR_GetMenuScale();
++
++	s_bots_menu.x = (int)(viddef.width * 0.50f);
++	s_bots_menu.nitems = 0;
++	Bots_MenuRefresh();
++
++	s_bots_name_list.generic.type = MTYPE_SPINCONTROL;
++	s_bots_name_list.generic.x = 0;
++	s_bots_name_list.generic.y = 0;
++	s_bots_name_list.generic.name = "bot";
++	s_bots_name_list.itemnames = bots_names;
++
++	if (!skill_set)
++	{
++		s_bots_skill_list.curvalue = 1;
++		skill_set = true;
++	}
++
++	s_bots_skill_list.generic.type = MTYPE_SPINCONTROL;
++	s_bots_skill_list.generic.x = 0;
++	s_bots_skill_list.generic.y = 10;
++	s_bots_skill_list.generic.name = "skill";
++	s_bots_skill_list.itemnames = skill_names;
++
++	s_bots_add_action.generic.type = MTYPE_ACTION;
++	s_bots_add_action.generic.flags = QMF_LEFT_JUSTIFY;
++	s_bots_add_action.generic.x = 24 * scale;
++	s_bots_add_action.generic.y = 30;
++	s_bots_add_action.generic.name = " add bot";
++	s_bots_add_action.generic.callback = AddBotFunc;
++
++	s_bots_playing_list.generic.type = MTYPE_SPINCONTROL;
++	s_bots_playing_list.generic.x = 0;
++	s_bots_playing_list.generic.y = 50;
++	s_bots_playing_list.generic.name = "playing";
++	s_bots_playing_list.itemnames = bots_playing;
++
++	s_bots_remove_action.generic.type = MTYPE_ACTION;
++	s_bots_remove_action.generic.flags = QMF_LEFT_JUSTIFY;
++	s_bots_remove_action.generic.x = 24 * scale;
++	s_bots_remove_action.generic.y = 70;
++	s_bots_remove_action.generic.name = " remove bot";
++	s_bots_remove_action.generic.callback = RemoveBotFunc;
++
++	Menu_AddItem(&s_bots_menu, (void *)&s_bots_name_list);
++	Menu_AddItem(&s_bots_menu, (void *)&s_bots_skill_list);
++	Menu_AddItem(&s_bots_menu, (void *)&s_bots_add_action);
++	Menu_AddItem(&s_bots_menu, (void *)&s_bots_playing_list);
++	Menu_AddItem(&s_bots_menu, (void *)&s_bots_remove_action);
++
++	Menu_SetStatusBar(&s_bots_menu, "who joins a full game takes a bot's place");
++	Menu_Center(&s_bots_menu);
++}
++
++static const char *
++Bots_MenuKey(int key)
++{
++	return Default_MenuKey(&s_bots_menu, key);
++}
++
++static void
++M_Menu_Bots_f(void)
++{
++	Bots_MenuInit();
++	s_bots_menu.draw = Bots_MenuDraw;
++	s_bots_menu.key = Bots_MenuKey;
++
++	M_PushMenu(&s_bots_menu);
++}
++#endif
++
+ /*
+  * KEYS MENU
+  */
+diff --git a/src/common/header/common.h b/src/common/header/common.h
+index 6a6f2cd..56639e8 100644
+--- a/src/common/header/common.h
++++ b/src/common/header/common.h
+@@ -533,7 +533,8 @@ typedef enum
+ 	NA_IPX,
+ 	NA_BROADCAST_IPX,
+ 	NA_IP6,
+-	NA_MULTICAST6
++	NA_MULTICAST6,
++	NA_BOT /* a bot's client, which the game plays and nothing is sent to */
+ } netadrtype_t;
+ 
+ typedef enum {NS_CLIENT, NS_SERVER} netsrc_t;
+diff --git a/src/common/header/shared.h b/src/common/header/shared.h
+index d6cb878..ca503f2 100644
+--- a/src/common/header/shared.h
++++ b/src/common/header/shared.h
+@@ -1209,6 +1209,12 @@ typedef enum
+ #define CS_GENERAL (CS_PLAYERSKINS + MAX_CLIENTS)
+ #define MAX_CONFIGSTRINGS (CS_GENERAL + MAX_GENERAL)
+ 
++/* EiN's bots (bots.patch), for the menu: the names of the bots one may
++   add, and the name of the bot in each seat, empty for a person's */
++#define CS_BOTNAMES CS_GENERAL
++#define MAX_BOTNAMES 16
++#define CS_BOTSEATS (CS_GENERAL + MAX_CLIENTS)
++
+ /* ============================================== */
+ 
+ /* entity_state_t->event values
+diff --git a/src/game/g_cmds.c b/src/game/g_cmds.c
+index 1b935f7..e2db601 100644
+--- a/src/game/g_cmds.c
++++ b/src/game/g_cmds.c
+@@ -25,6 +25,9 @@
+  */
+ 
+ #include "header/local.h"
++#ifdef EIN_BOTS
++#include "bots.h"
++#endif
+ #include "monster/misc/player.h"
+ 
+ static char *
+@@ -2023,6 +2026,11 @@ ClientCommand(edict_t *ent)
+ 	{
+ 		Cmd_PrefWeap_f(ent);
+ 	}
++#ifdef EIN_BOTS
++	else if (Bot_ClientCommand(ent, cmd))
++	{
++	}
++#endif
+ 	else /* anything that doesn't match a command will be a chat */
+ 	{
+ 		Cmd_Say_f(ent, false, true);
+diff --git a/src/game/g_main.c b/src/game/g_main.c
+index c3d576c..ae74071 100644
+--- a/src/game/g_main.c
++++ b/src/game/g_main.c
+@@ -25,6 +25,9 @@
+  */
+ 
+ #include "header/local.h"
++#ifdef EIN_BOTS
++#include "bots.h"
++#endif
+ 
+ game_locals_t game;
+ level_locals_t level;
+@@ -100,6 +103,10 @@ ShutdownGame(void)
+ {
+ 	gi.dprintf("==== ShutdownGame ====\n");
+ 
++#ifdef EIN_BOTS
++	Bot_Shutdown();
++#endif
++
+ 	gi.FreeTags(TAG_LEVEL);
+ 	gi.FreeTags(TAG_GAME);
+ }
+@@ -461,6 +468,11 @@ G_RunFrame(void)
+ 	/* choose a client for monsters to target this frame */
+ 	AI_SetSightClient();
+ 
++#ifdef EIN_BOTS
++	/* the bots think and move as the players' commands came */
++	Bot_RunFrame();
++#endif
++
+ 	/* exit intermissions */
+ 	if (level.exitintermission)
+ 	{
+diff --git a/src/game/g_spawn.c b/src/game/g_spawn.c
+index d36d550..982d336 100644
+--- a/src/game/g_spawn.c
++++ b/src/game/g_spawn.c
+@@ -25,6 +25,9 @@
+  */
+ 
+ #include "header/local.h"
++#ifdef EIN_BOTS
++#include "bots.h"
++#endif
+ #include "savegame/tables/spawnfunc_decs.h"
+ 
+ typedef struct
+@@ -353,6 +356,9 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
+ 	const char *com_token;
+ 	int i;
+ 	float skill_level;
++#ifdef EIN_BOTS
++	const char *entstring = entities;
++#endif
+ 
+ 	if (!mapname || !entities || !spawnpoint)
+ 	{
+@@ -478,6 +484,10 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
+ 	G_FindTeams();
+ 
+ 	PlayerTrail_Init();
++
++#ifdef EIN_BOTS
++	Bot_LoadMap(mapname, entstring);
++#endif
+ }
+ 
+ /* =================================================================== */
+diff --git a/src/game/g_svcmds.c b/src/game/g_svcmds.c
+index 1fa03f1..f0a22ae 100644
+--- a/src/game/g_svcmds.c
++++ b/src/game/g_svcmds.c
+@@ -25,6 +25,9 @@
+  */
+ 
+ #include "header/local.h"
++#ifdef EIN_BOTS
++#include "bots.h"
++#endif
+ 
+ #define MAX_IPFILTERS 1024
+ 
+@@ -344,6 +347,11 @@ ServerCommand(void)
+ 	{
+ 		SVCmd_WriteIP_f();
+ 	}
++#ifdef EIN_BOTS
++	else if (Bot_ServerCommand(cmd))
++	{
++	}
++#endif
+ 	else
+ 	{
+ 		gi.cprintf(NULL, PRINT_HIGH, "Unknown server command \"%s\"\n", cmd);
+diff --git a/src/game/header/game.h b/src/game/header/game.h
+index f465327..8589d26 100644
+--- a/src/game/header/game.h
++++ b/src/game/header/game.h
+@@ -181,6 +181,18 @@ typedef struct
+ 	void (*AddCommandString)(char *text);
+ 
+ 	void (*DebugGraph)(float value, int color);
++
++	/* a bot's client: seated with this userinfo as a player is, then
++	   connected and begun; its number, or -1 when every seat is taken
++	   or the game refused it. The game plays it (ClientThink) and
++	   drops it when it leaves */
++	int (*BotConnect)(char *userinfo);
++	void (*BotDisconnect)(int clientnum);
++
++	/* a file of the game's, whole, as the bots' library reads them:
++	   its length, -1 when there is none */
++	int (*LoadFile)(const char *path, void **buffer);
++	void (*FreeFile)(void *buffer);
+ } game_import_t;
+ 
+ /* functions exported by the game subsystem */
+diff --git a/src/game/player/client.c b/src/game/player/client.c
+index 8244f60..82ed702 100644
+--- a/src/game/player/client.c
++++ b/src/game/player/client.c
+@@ -25,6 +25,9 @@
+  */
+ 
+ #include "../header/local.h"
++#ifdef EIN_BOTS
++#include "bots.h"
++#endif
+ #include "../monster/misc/player.h"
+ 
+ void ClientUserinfoChanged(edict_t *ent, char *userinfo);
+@@ -2031,6 +2034,10 @@ ClientDisconnect(edict_t *ent)
+ 
+ 	playernum = ent - g_edicts - 1;
+ 	gi.configstring(CS_PLAYERSKINS + playernum, "");
++
++#ifdef EIN_BOTS
++	Bot_Disconnected(ent);
++#endif
+ }
+ 
+ /* ============================================================== */
+diff --git a/src/game/savegame/savegame.c b/src/game/savegame/savegame.c
+index dc8715e..2a4dce5 100644
+--- a/src/game/savegame/savegame.c
++++ b/src/game/savegame/savegame.c
+@@ -66,6 +66,9 @@
+ 
+ #include "../../common/header/common.h" // YQ2ARCH
+ #include "../header/local.h"
++#ifdef EIN_BOTS
++#include "bots.h"
++#endif
+ #include "savegame.h"
+ /*
+  * When ever the savegame version is changed, q2 will refuse to
+@@ -318,6 +321,10 @@ InitGame(void)
+ 
+ 	/* initialize entities and clients arrays */
+ 	InitAllocations();
++
++#ifdef EIN_BOTS
++	Bot_Init();
++#endif
+ }
+ 
+ /* ========================================================= */
+diff --git a/src/server/header/server.h b/src/server/header/server.h
+index 648793b..a11b7de 100644
+--- a/src/server/header/server.h
++++ b/src/server/header/server.h
+@@ -208,6 +208,8 @@ extern edict_t *sv_player;
+ 
+ void SV_FinalMessage(char *message, qboolean reconnect);
+ void SV_DropClient(client_t *drop);
++int SV_BotConnect(char *userinfo);
++void SV_BotDisconnect(int clientnum);
+ 
+ int SV_ModelIndex(char *name);
+ int SV_SoundIndex(char *name);
+diff --git a/src/server/sv_conless.c b/src/server/sv_conless.c
+index f5a1672..f0b9726 100644
+--- a/src/server/sv_conless.c
++++ b/src/server/sv_conless.c
+@@ -259,6 +259,24 @@ SVC_DirectConnect(void)
+ 		}
+ 	}
+ 
++	/* with every seat taken, a person takes a bot's, the last one's */
++	if (!newcl)
++	{
++		for (i = maxclients->value - 1; i >= 0; i--)
++		{
++			cl = &svs.clients[i];
++
++			if ((cl->state >= cs_connected) &&
++				(cl->netchan.remote_address.type == NA_BOT))
++			{
++				SV_DropClient(cl);
++				cl->state = cs_free;
++				newcl = cl;
++				break;
++			}
++		}
++	}
++
+ 	if (!newcl)
+ 	{
+ 		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is full.\n");
+diff --git a/src/server/sv_game.c b/src/server/sv_game.c
+index 47a9953..9c6d9e7 100644
+--- a/src/server/sv_game.c
++++ b/src/server/sv_game.c
+@@ -516,6 +516,11 @@ SV_InitGameProgs(void)
+ 	import.SetAreaPortalState = CM_SetAreaPortalState;
+ 	import.AreasConnected = CM_AreasConnected;
+ 
++	import.BotConnect = SV_BotConnect;
++	import.BotDisconnect = SV_BotDisconnect;
++	import.LoadFile = FS_LoadFile;
++	import.FreeFile = FS_FreeFile;
++
+ 	ge = (game_export_t *)Sys_GetGameAPI(&import);
+ 
+ 	if (!ge)
+diff --git a/src/server/sv_init.c b/src/server/sv_init.c
+index 71c7943..48dcb85 100644
+--- a/src/server/sv_init.c
++++ b/src/server/sv_init.c
+@@ -341,6 +341,18 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
+ 	/* load and spawn all other entities */
+ 	ge->SpawnEntities(sv.name, CM_EntityString(), spawnpoint);
+ 
++	/* a bot has no connection to come back over: it begins on the new
++	   map at once */
++	for (i = 0; i < maxclients->value; i++)
++	{
++		if ((svs.clients[i].state == cs_connected) &&
++			(svs.clients[i].netchan.remote_address.type == NA_BOT))
++		{
++			svs.clients[i].state = cs_spawned;
++			ge->ClientBegin(EDICT_NUM(i + 1));
++		}
++	}
++
+ 	/* run two frames to allow everything to settle */
+ 	ge->RunFrame();
+ 	ge->RunFrame();
+diff --git a/src/server/sv_main.c b/src/server/sv_main.c
+index 94888da..99c0010 100644
+--- a/src/server/sv_main.c
++++ b/src/server/sv_main.c
+@@ -85,6 +85,79 @@ SV_DropClient(client_t *drop)
+ 	drop->name[0] = 0;
+ }
+ 
++/*
++ * Seats a bot in a free seat, as SVC_DirectConnect seats a player, at an
++ * address of its own kind, NA_BOT, which nothing is sent to: the game
++ * connects it and begins it at once, and plays it from then on. Its
++ * number, or -1 when every seat is taken or the game refused it.
++ */
++int
++SV_BotConnect(char *userinfo)
++{
++	int i;
++	client_t *cl;
++	netadr_t adr = {0};
++	edict_t *ent;
++
++	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
++	{
++		if (cl->state == cs_free)
++		{
++			break;
++		}
++	}
++
++	if (i == maxclients->value)
++	{
++		return -1;
++	}
++
++	memset(cl, 0, sizeof(*cl));
++	ent = EDICT_NUM(i + 1);
++	ent->s.number = i + 1;
++	Q_strlcpy(cl->userinfo, userinfo, sizeof(cl->userinfo));
++
++	if (!ge->ClientConnect(ent, cl->userinfo))
++	{
++		return -1;
++	}
++
++	SV_UserinfoChanged(cl);
++	adr.type = NA_BOT;
++	Netchan_Setup(NS_SERVER, &cl->netchan, adr, 0);
++	SZ_Init(&cl->datagram, cl->datagram_buf, sizeof(cl->datagram_buf));
++	cl->datagram.allowoverflow = true;
++	cl->lastmessage = svs.realtime;
++	cl->lastconnect = svs.realtime;
++	cl->lastframe = -1;
++	cl->state = cs_spawned;
++	ge->ClientBegin(ent);
++
++	return i;
++}
++
++/* Drops the bot in seat `clientnum`, whose seat is free at once. */
++void
++SV_BotDisconnect(int clientnum)
++{
++	client_t *cl;
++
++	if ((clientnum < 0) || (clientnum >= maxclients->value))
++	{
++		return;
++	}
++
++	cl = &svs.clients[clientnum];
++
++	if ((cl->state == cs_free) || (cl->netchan.remote_address.type != NA_BOT))
++	{
++		return;
++	}
++
++	SV_DropClient(cl);
++	cl->state = cs_free;
++}
++
+ /*
+  * Builds the string that is sent as heartbeats and status replies
+  */
+@@ -284,6 +357,18 @@ SV_CheckTimeouts(void)
+ 
+ 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+ 	{
++		/* a bot sends nothing, and leaves when the game drops it */
++		if (cl->netchan.remote_address.type == NA_BOT)
++		{
++			if (cl->state == cs_zombie)
++			{
++				cl->state = cs_free;
++			}
++
++			cl->lastmessage = svs.realtime;
++			continue;
++		}
++
+ 		/* message times may be wrong across a changelevel */
+ 		if (cl->lastmessage > svs.realtime)
+ 		{
+diff --git a/src/server/sv_send.c b/src/server/sv_send.c
+index 3d646b5..811dfd5 100644
+--- a/src/server/sv_send.c
++++ b/src/server/sv_send.c
+@@ -599,6 +599,14 @@ SV_SendClientMessages(void)
+ 			continue;
+ 		}
+ 
++		/* nothing goes to a bot: what was written for it is let go */
++		if (c->netchan.remote_address.type == NA_BOT)
++		{
++			SZ_Clear(&c->netchan.message);
++			SZ_Clear(&c->datagram);
++			continue;
++		}
++
+ 		if (c->netchan.message.overflowed)
+ 		{
+ 			SV_SendDisconnect(c);
+@@ -642,7 +650,8 @@ SV_SendPrepClientMessages(void)
+ 	/* send a message to each inactive client if needed */
+ 	for (i = 0, c = svs.clients; i < maxclients->value; i++, c++)
+ 	{
+-		if ((c->state == cs_free) || (c->state == cs_spawned))
++		if ((c->state == cs_free) || (c->state == cs_spawned) ||
++			(c->netchan.remote_address.type == NA_BOT))
+ 		{
+ 			continue;
+ 		}

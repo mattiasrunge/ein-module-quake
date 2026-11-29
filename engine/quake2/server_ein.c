@@ -80,7 +80,8 @@ static void json_string(char *out, int size, const char *text)
 // What the server is playing and who is in it, as JSON:
 // {"map":"q2dm1","players":[{"name":…,"frags":…,"ping":…,"address":"10.66.0.2"}]},
 // a player's address being the one the network layer gave them; the
-// player in a client's slot is the edict after the world's.
+// player in a client's slot is the edict after the world's. Bots are not
+// players (bots.patch): a server only bots play on is one nobody plays on.
 EMSCRIPTEN_KEEPALIVE
 const char *ein_status(void)
 {
@@ -96,7 +97,8 @@ const char *ein_status(void)
 	for (i = 0; svs.clients && i < maxclients->value; i++)
 	{
 		cl = &svs.clients[i];
-		if (cl->state < cs_connected || strlen(status) > sizeof(status) - 256)
+		if (cl->state < cs_connected || cl->netchan.remote_address.type == NA_BOT ||
+			strlen(status) > sizeof(status) - 256)
 			continue;
 		a = &cl->netchan.remote_address;
 		strcat(status, first ? "{\"name\":" : ",{\"name\":");

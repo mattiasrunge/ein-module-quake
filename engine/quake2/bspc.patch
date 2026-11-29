@@ -1,0 +1,69 @@
+diff --git a/deps/botlib/l_precomp.c b/deps/botlib/l_precomp.c
+index 04c17db..6ae85db 100644
+--- a/deps/botlib/l_precomp.c
++++ b/deps/botlib/l_precomp.c
+@@ -708,7 +708,7 @@ int PC_ExpandBuiltinDefine(source_t *source, token_t *deftoken, define_t *define
+ 										token_t **firsttoken, token_t **lasttoken)
+ {
+ 	token_t *token;
+-	unsigned long t;	//	time_t t; //to prevent LCC warning
++	time_t t;
+ 	char *curtime;
+ 
+ 	token = PC_CopyToken(deftoken);
+@@ -744,7 +744,6 @@ int PC_ExpandBuiltinDefine(source_t *source, token_t *deftoken, define_t *define
+ 			strncat(token->string, curtime+4, 7);
+ 			strncat(token->string+7, curtime+20, 4);
+ 			strcat(token->string, "\"");
+-			free(curtime);
+ 			token->type = TT_NAME;
+ 			token->subtype = strlen(token->string);
+ 			*firsttoken = token;
+@@ -758,7 +757,6 @@ int PC_ExpandBuiltinDefine(source_t *source, token_t *deftoken, define_t *define
+ 			strcpy(token->string, "\"");
+ 			strncat(token->string, curtime+11, 8);
+ 			strcat(token->string, "\"");
+-			free(curtime);
+ 			token->type = TT_NAME;
+ 			token->subtype = strlen(token->string);
+ 			*firsttoken = token;
+diff --git a/deps/botlib/l_script.c b/deps/botlib/l_script.c
+index d4da773..6e30823 100644
+--- a/deps/botlib/l_script.c
++++ b/deps/botlib/l_script.c
+@@ -82,6 +82,8 @@ typedef enum {qfalse, qtrue}	qboolean;
+ #define Com_Memset memset
+ #define Com_Memcpy memcpy
+ 
++int COM_Compress(char *data_p);
++
+ #endif //BSPC
+ 
+ 
+diff --git a/deps/qcommon/q_platform.h b/deps/qcommon/q_platform.h
+index ab9b790..31f31b2 100644
+--- a/deps/qcommon/q_platform.h
++++ b/deps/qcommon/q_platform.h
+@@ -291,6 +291,22 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ 
+ #endif
+ 
++//============================================================= EMSCRIPTEN ===
++
++#ifdef __EMSCRIPTEN__
++
++#define OS_STRING "emscripten"
++#define ID_INLINE inline
++#define PATH_SEP '/'
++
++#define ARCH_STRING "wasm32"
++
++#define Q3_LITTLE_ENDIAN
++
++#define DLL_EXT ".wasm"
++
++#endif
++
+ //================================================================== Q3VM ===
+ 
+ #ifdef Q3_VM

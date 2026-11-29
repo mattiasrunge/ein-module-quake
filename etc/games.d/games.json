@@ -96,6 +96,16 @@
     "maxPlayers": 16,
     "defaultPlayers": 8,
     "defaultMaps": ["q2dm1", "dm3", "dm1", "e1m1", "base1", "demo1", "q3dm17", "oa_dm1"],
+    "bots": {
+      "skills": [
+        { "value": "1", "label": "Easy" },
+        { "value": "2", "label": "Medium" },
+        { "value": "3", "label": "Hard" },
+        { "value": "4", "label": "Harder" },
+        { "value": "5", "label": "Nightmare" }
+      ],
+      "modes": ["deathmatch"]
+    },
     "transport": "server"
   }
 }

@@ -5,8 +5,10 @@
 # in (glimp_ein.c), and so is the game code, Yamagi's baseq2. The sound is the game's own mixer,
 # played by the page; the music is the page's (ogg_ein.c); the network is the page's too
 # (net_ein.c). Beside it, Yamagi's dedicated server, its DEDICATED_ONLY build with the same game code
-# (server_ein.c), which the quake-server service runs: assets/quake2-server.js and
-# assets/quake2-server.wasm.
+# and the bots that play on it (server_ein.c, bots/), which the quake-server service runs:
+# assets/quake2-server.js and assets/quake2-server.wasm, with the bots' files in
+# assets/quake2-bots.pak; and Quake III's bspc, which the service makes a map's routes for the bots
+# with: assets/bspc.js and assets/bspc.wasm.
 #
 #   docker buildx build --file engine/quake2/Containerfile --output type=local,dest=assets engine/quake2
 #
@@ -71,15 +73,51 @@ RUN git -C /src apply /src/video.patch
 COPY signatures.patch /src/
 RUN git -C /src apply /src/signatures.patch
 
+# The bots of a hosted deathmatch: the server seats each as a client nothing is sent to, gives a
+# person a bot's place when every place is taken, and begins them on a new map; its game code plays
+# them (EIN_BOTS: bots/), and says in configstrings which bots there are and which play, for the
+# Multiplayer menu, which adds them and takes them out on a server that has them.
+COPY bots.patch /src/
+RUN git -C /src apply /src/bots.patch
+
+# Quake III's bot library, botlib, from ioquake3 at the commit Quake III is built from
+# (engine/quake3/Containerfile): its own code, Quake III's shared code it is written against and its
+# bots' characteristics (chars.h). GPL-2.0-or-later. botlib.patch: a map's player size is the one its
+# areas were made for, Quake II's teleporters are points, a Quake II map's routes are worked out as it
+# loads and saved nowhere, and bots that never chat read no chat files.
+ARG IOQ3_COMMIT=52088b9eae247d8e321c8dc1fb49a879652854f9
+RUN git init -q /ioq3 \
+  && git -C /ioq3 fetch -q --depth 1 https://github.com/ioquake/ioq3.git ${IOQ3_COMMIT} \
+  && git -C /ioq3 checkout -q FETCH_HEAD
+COPY botlib.patch /ioq3/
+RUN git -C /ioq3 apply /ioq3/botlib.patch \
+  && mkdir -p /src/ioq3/game \
+  && cp -r /ioq3/code/botlib /ioq3/code/qcommon /src/ioq3/ \
+  && cp /ioq3/code/game/chars.h /src/ioq3/game/
+
+# Quake III's map compiler, bspc, from id's Quake III Arena as TTimo keeps it building, pinned.
+# GPL-2.0-or-later. It makes a Quake II map's areas, over which botlib works out the routes.
+ARG BSPC_COMMIT=10d23c5ebd042ddc5d03e17de0f560f5076649dc
+RUN git init -q /bspc \
+  && git -C /bspc fetch -q --depth 1 https://github.com/TTimo/bspc.git ${BSPC_COMMIT} \
+  && git -C /bspc checkout -q FETCH_HEAD
+
+# bspc builds with a compiler of today's: its copy of Quake III's platform header knows Emscripten,
+# as ioquake3's does, and its script reader declares what it calls and keeps its clock in a time_t.
+COPY bspc.patch /bspc/
+RUN git -C /bspc apply /bspc/bspc.patch
+
 WORKDIR /src
-COPY quake2_ein.c glimp_ein.c gl3_ein.c input_ein.c ogg_ein.c net_ein.c hunk_ein.c server_ein.c ein/
+COPY quake2_ein.c glimp_ein.c gl3_ein.c input_ein.c ogg_ein.c net_ein.c hunk_ein.c server_ein.c botlib_ein.c ein/
+COPY bots/ ein/bots/
+COPY botfiles/ ein/botfiles/
 COPY build.sh ./
 
 # The game and its dedicated server (build.sh). Two compilers at a time keep the build's memory small
 # beside a running EiN.
 ENV EMCC_CORES=2
 RUN sh build.sh \
-  && echo "Yamagi Quake II ${YQ2_COMMIT} (8.70) with main.patch, system.patch, renderers.patch, soft.patch, sound.patch, files.patch, menu.patch, video.patch and signatures.patch: the game, its OpenGL ES 3 renderer on WebGL 2 and its software renderer, and its dedicated server; emsdk 6.0.13" > /out/quake2-build.txt
+  && echo "Yamagi Quake II ${YQ2_COMMIT} (8.70) with main.patch, system.patch, renderers.patch, soft.patch, sound.patch, files.patch, menu.patch, video.patch, signatures.patch and bots.patch: the game, its OpenGL ES 3 renderer on WebGL 2 and its software renderer, and its dedicated server with the bots, on ioquake3 ${IOQ3_COMMIT}'s botlib with botlib.patch; bspc ${BSPC_COMMIT} with bspc.patch; emsdk 6.0.13" > /out/quake2-build.txt
 
 FROM scratch
 COPY --from=build /out/ /

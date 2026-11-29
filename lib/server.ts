@@ -3,13 +3,15 @@
  * engine's dedicated server (`engine/server_ein.c`, `engine/quake2/server_ein.c`,
  * `engine/quake3/server_ein.c`), which the games module runs in a worker of its own
  * (`startWasmServer`), so a slow frame never holds up EiN, with the game's paks and files in its game
- * folder.
+ * folder. A Quake II deathmatch has bots too: their files, and the map's areas (`bspc.ts`), which
+ * they work out their routes over.
  */
 import type { Command } from '@ein/client';
 import type { ServerInfo } from '@games/api';
 import type { HostedGame, ServerEngine, ServerIo } from '@games/host';
 import { startWasmServer } from '@games/wasm-server';
 import type { EngineName } from './api.ts';
+import { mapAreas } from './bspc.ts';
 import { gameFiles } from './catalog.ts';
 import { gamedirOf, GAMES } from './games.ts';
 import { openReader, packPak, PAK_HEADER_SIZE, pakDirectory, pakEntries, readWhole } from './paks.ts';
@@ -31,6 +33,8 @@ type ServerSpec = {
   reads?: RegExp;
   /** Paks of the module's own the game is played with as well, by the name they load under and their path in EiN's tree. */
   extra?(info: ServerInfo): { name: string; path: string }[];
+  /** Whether its bots play the game `info` hosts, on the map's areas (`maps/<map>.aas`), made the first time it is hosted. */
+  bots?(info: ServerInfo): boolean;
   modes: string[];
   args(info: ServerInfo): string[];
 };
@@ -51,11 +55,30 @@ const SPECS: Record<EngineName, ServerSpec> = {
     build: 'quake2-server',
     // Quake II's server reads its maps and its configuration; models, sounds and pictures it names only.
     unread: /\.(wav|pcx|wal|md2|sp2|cin|tga|jpg|png|ogg|mp3|dm2)$/,
-    // The mode is the cvar that sets it: deathmatch or coop.
+    // The bots' files (engine/quake2/botfiles), which a deathmatch's bots are played with.
+    extra: () => [{ name: 'ein-bots.pak', path: `${MODULE}/assets/quake2-bots.pak` }],
+    bots: (info) => info.mode === 'deathmatch',
+    // The mode is the cvar that sets it: deathmatch or coop. The CPU players its host chose fill the
+    // game up to as many (bot_minplayers) at their skill, 1 to 5 (bot_skill).
     modes: ['deathmatch', 'coop'],
-    args: (
-      info,
-    ) => ['quake2', '+set', 'dedicated', '1', '+set', 'hostname', hostname(info), '+set', info.mode, '1', '+set', 'maxclients', String(info.maxPlayers), '+map', info.map],
+    args: (info) => [
+      'quake2',
+      '+set',
+      'dedicated',
+      '1',
+      '+set',
+      'hostname',
+      hostname(info),
+      '+set',
+      info.mode,
+      '1',
+      '+set',
+      'maxclients',
+      String(info.maxPlayers),
+      ...(info.bots ? ['+set', 'bot_minplayers', String(info.bots.fill), '+set', 'bot_skill', info.bots.skill] : []),
+      '+map',
+      info.map,
+    ],
   },
   quake: {
     folder: () => '/id1',
@@ -119,12 +142,18 @@ export function serverEngine(cmd: Command): ServerEngine {
   return { start: (info, io) => start(cmd, info, io) };
 }
 
-/** Start the game `info` asks for: its paks and files but those its server never reads, in its game folder, on the server's build. */
+/**
+ * Start the game `info` asks for: its paks and files but those its server never reads, in its game
+ * folder, on the server's build, and the map's areas for its bots.
+ */
 async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<HostedGame> {
   const spec = SPECS[info.family as EngineName];
   if (!spec) throw new Error(`${info.title} is played by none of Quake's, Quake II's and Quake 3's engines`);
   if (!spec.modes.includes(info.mode)) throw new Error(`${info.title} is hosted in ${spec.modes.join(' or ')}, not ${info.mode}`);
   const { paks, files } = await gameData(cmd, info, spec);
+  const bsp = spec.bots?.(info) ? mapFile(paks, files, `maps/${info.map}.bsp`) : undefined;
+  const aas = bsp && await mapAreas(cmd, info.game, info.map, bsp, io.log);
+  if (aas) files.push({ name: `maps/${info.map}.aas`, data: aas });
   const folder = spec.folder(info);
   return await startWasmServer(cmd, {
     glue: `${MODULE}/assets/${spec.build}.js`,
@@ -136,6 +165,19 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
 
 /** Files by their names in a game folder, and their bytes. */
 type Files = { name: string; data: Uint8Array }[];
+
+/**
+ * The file `name` as the server reads it: from the last pak that has it, as Quake II's file system
+ * looks in the paks before the folder, or from the folder.
+ */
+function mapFile(paks: Files, files: Files, name: string): Uint8Array | undefined {
+  for (const pak of [...paks].reverse()) {
+    const directory = pakDirectory(pak.data.subarray(0, PAK_HEADER_SIZE));
+    const entry = directory && pakEntries(pak.data.subarray(directory.offset, directory.offset + directory.length)).get(name.toLowerCase());
+    if (entry) return pak.data.subarray(entry.at, entry.at + entry.size);
+  }
+  return files.find((file) => file.name.toLowerCase() === name.toLowerCase())?.data;
+}
 
 /**
  * The paks of the game in the folder `game` under the names its server loads them by: Quake's and

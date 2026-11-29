@@ -1,0 +1,21 @@
+// bots.txt -- the bots that play Quake II's deathmatch, each a line: its
+// name, the model and skin it plays with (Quake II's own, which the demo
+// has too), and its character (bots/<name>_c.c). A bot added without a
+// name is the first of them not playing.
+
+Grunt		male/grunt			bots/grunt_c.c
+Athena		female/athena		bots/athena_c.c
+Major		male/major			bots/major_c.c
+Jezebel		female/jezebel		bots/jezebel_c.c
+Razor		male/razor			bots/razor_c.c
+Stiletto	female/stiletto		bots/stiletto_c.c
+Viper		male/viper			bots/viper_c.c
+Voodoo		female/voodoo		bots/voodoo_c.c
+Sniper		male/sniper			bots/major_c.c
+Cobalt		female/cobalt		bots/athena_c.c
+Psycho		male/psycho			bots/razor_c.c
+Lotus		female/lotus		bots/jezebel_c.c
+Rampage		male/rampage		bots/grunt_c.c
+Venus		female/venus		bots/stiletto_c.c
+Recon		male/recon			bots/viper_c.c
+Jungle		female/jungle		bots/voodoo_c.c
