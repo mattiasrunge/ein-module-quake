@@ -101,9 +101,10 @@ const SPECS: Record<EngineName, ServerSpec> = {
     // id's demo is played with ioquake3's own game code, whose name sorts after the demo's pk3, as
     // the players' pages play it (`ui/quake/quake3.ts`).
     extra: (info) => gamedirOf(info.game, info.title) === 'demoq3' ? [{ name: 'zz-ein-game.pk3', path: `${MODULE}/assets/quake3-game.pk3` }] : [],
-    // Quake 3 has no cooperative game: a deathmatch is its free for all (g_gametype 0). Its players
-    // add bots and remove them with the in-game menu, which sends `addbot` and `removebot`
-    // (`engine/quake3/bots.patch`).
+    // Quake 3 has no cooperative game: a deathmatch is its free for all (g_gametype 0). The bots its
+    // host chose fill the game up to as many (bot_minplayers) at their skill, 1 to 5 (g_spSkill), as
+    // the game's own code does; its players add bots and remove them with the in-game menu too, which
+    // sends `addbot` and `removebot` (`engine/quake3/bots.patch`).
     modes: ['deathmatch'],
     args: (info) => [
       'quake3',
@@ -127,15 +128,29 @@ const SPECS: Record<EngineName, ServerSpec> = {
       '0',
       '+set',
       'sv_maxclients',
-      String(info.maxPlayers),
+      String(info.maxPlayers + quake3BotPlace(info)),
+      '+set',
+      'sv_privateClients',
+      String(quake3BotPlace(info)),
       '+set',
       'sv_hostname',
       hostname(info),
+      ...(info.bots ? ['+set', 'bot_minplayers', String(info.bots.fill), '+set', 'g_spSkill', info.bots.skill] : []),
       '+map',
       info.map,
     ],
   },
 };
+
+/**
+ * The places a Quake III game has past those it is for, which only bots take: Quake III's own code
+ * keeps a place free for a person, filling a game up to one fewer than its places, so a game whose
+ * host filled it up to as many as it is for has one more, a private place (sv_privateClients) whose
+ * password nobody has.
+ */
+function quake3BotPlace(info: ServerInfo): number {
+  return info.bots && info.bots.fill >= info.maxPlayers ? 1 : 0;
+}
 
 /** The engine that runs `cmd`'s hosted games, Quake's, Quake II's and Quake 3's, each a dedicated server in a worker of its own. */
 export function serverEngine(cmd: Command): ServerEngine {

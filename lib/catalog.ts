@@ -99,8 +99,8 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
     maps,
     ...(Object.keys(mapTitles).length > 0 ? { mapTitles } : {}),
     hostable: maps.length > 0,
-    // Quake II's games alone have bots (engine/quake2/bots), which Quake III's add with its own menu.
-    ...(engine === 'quake2' ? {} : { bots: false }),
+    // Quake's games have no bots yet; Quake II's (engine/quake2/bots) and Quake III's do.
+    ...(engine === 'quake' ? { bots: false } : {}),
     // A map dropped for the shareware episode could never be played.
     ...(loose ? {} : { sealed: true }),
     ...(music ? { music } : {}),

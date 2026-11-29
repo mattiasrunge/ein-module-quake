@@ -48,7 +48,7 @@ export type InstalledGame = {
   mapTitles?: Record<string, string>;
   /** Whether it can be hosted: it has maps. */
   hostable: boolean;
-  /** False for a game the bots do not play, one not Quake II's: Start server offers no bots for it. */
+  /** False for a game the bots do not play, Quake's: Start server offers no bots for it. */
   bots?: false;
   /** The game's music, when it has any: its `music` folder, and the file of each track the game asks for by number. */
   music?: { folder: string; tracks: Record<number, string> };

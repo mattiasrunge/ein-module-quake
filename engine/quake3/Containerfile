@@ -56,7 +56,8 @@ RUN git -C /src apply /src/graphics.patch
 
 # A player on a server EiN hosts adds bots and removes them with the in-game menu, as the host of a
 # game in their own browser does: the dedicated server takes a player's addbot and removebot, which
-# only its console had, and the menus' Add Bots and Remove Bots are not greyed out there.
+# only its console had, and the menus' Add Bots and Remove Bots are not greyed out there. A person
+# who joins a game whose every place is taken takes a bot's.
 COPY bots.patch /src/
 RUN git -C /src apply /src/bots.patch
 

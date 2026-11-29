@@ -314,7 +314,7 @@ Playing together is in the game's page's header, beside the sound and full
 screen. **Start server** starts a server of the game that everyone here can play
 on: choose the map, deathmatch (everyone against everyone) or cooperative
 (together against the monsters), and how many may play, from 2 to 16, and for a
-Quake II deathmatch its bots (below). A Quake
+Quake II or Quake III deathmatch its bots (below). A Quake
 III game is hosted as a deathmatch, its free for all; it has no cooperative
 game. While it
 runs, **Play** enters the game on it, for everyone here who has the game, and
@@ -336,6 +336,14 @@ II's **start network server** is not there. In Quake III, **Setup** >
 runs in your browser, where nobody else reaches it. Its **Single Player**
 arenas, against bots, are played in the browser, as any game on your own.
 
+A Quake III server starts with bots when **Start server** turns on **Bots**,
+at a **Skill** from **Easy** to **Nightmare**, the game's own five, and **Fill
+up to** as many as you choose: the game's own code adds a bot every ten seconds
+while fewer play, you among them, and takes one out while more do, so each
+gives up its place as someone joins. It keeps one place free for a person, so
+a game filled up to as many as it is for has one place more, which only a bot
+takes.
+
 On a Quake III server, anyone who plays on it adds bots to it, as the one who
 starts a game in their own browser does: Escape opens the game's menu, **Add
 Bots** lists the game's bots, with their **Skill**, from **I Can Win** to
@@ -343,7 +351,8 @@ Bots** lists the game's bots, with their **Skill**, from **I Can Win** to
 pressed; **Remove Bots** lists the bots playing, and **Delete** takes the one
 chosen out of the game. Each bot takes one of the places the server was started
 with, so a server for 4 has room for 3 bots beside its first player, and the
-game says so when there is no room for another. The bots play on the server, in
+game says so when there is no room for another; a person who joins a game
+whose every place is taken takes a bot's. The bots play on the server, in
 EiN, with the routes their arena brings (its `.aas`); a map without them has no
 bots. Bots are not players: a server only bots play on still stops when nobody
 has played on it for five minutes.

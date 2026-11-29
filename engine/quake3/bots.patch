@@ -64,10 +64,38 @@ index f1c5239..e6c62eb 100644
  
  
 diff --git a/code/server/sv_client.c b/code/server/sv_client.c
-index 85e5d03..81d3911 100644
+index 85e5d03..35913ea 100644
 --- a/code/server/sv_client.c
 +++ b/code/server/sv_client.c
-@@ -1546,6 +1546,68 @@ typedef struct {
+@@ -522,9 +522,24 @@ void SV_DirectConnect( netadr_t from ) {
+ 			}
+ 		}
+ 		else {
+-			NET_OutOfBandPrint( NS_SERVER, from, "print\nServer is full\n" );
+-			Com_DPrintf ("Rejected a connection.\n");
+-			return;
++#ifdef DEDICATED
++			// on a server EiN hosts, a person takes the place of a bot, the last
++			// one's, when every place is taken
++			for ( i = sv_maxclients->integer - 1; i >= startIndex; i-- ) {
++				cl = &svs.clients[i];
++				if ( cl->state != CS_FREE && cl->netchan.remoteAddress.type == NA_BOT ) {
++					SV_DropClient( cl, "gave its place up" );
++					newcl = cl;
++					break;
++				}
++			}
++			if ( !newcl )
++#endif
++			{
++				NET_OutOfBandPrint( NS_SERVER, from, "print\nServer is full\n" );
++				Com_DPrintf ("Rejected a connection.\n");
++				return;
++			}
+ 		}
+ 	}
+ 
+@@ -1546,6 +1561,68 @@ typedef struct {
  	void	(*func)( client_t *cl );
  } ucmd_t;
  
@@ -136,7 +164,7 @@ index 85e5d03..81d3911 100644
  static ucmd_t ucmds[] = {
  	{"userinfo", SV_UpdateUserinfo_f},
  	{"disconnect", SV_Disconnect_f},
-@@ -1560,6 +1622,11 @@ static ucmd_t ucmds[] = {
+@@ -1560,6 +1637,11 @@ static ucmd_t ucmds[] = {
  	{"voip", SV_Voip_f},
  #endif
  
