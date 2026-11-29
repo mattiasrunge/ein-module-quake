@@ -34,7 +34,7 @@ ioq3/qcommon/q_shared ioq3/qcommon/q_math ein/botlib_ein"
 BOTS="ein/bots/bot_main ein/bots/bot_ai"
 
 # Quake III's bspc, from its own tree (/bspc), as its Makefile builds it but without threads: a
-# Quake II map's areas, the routes the bots go by, made the first time the map is hosted.
+# Quake or Quake II map's areas, the routes the bots go by, made the first time the map is hosted.
 BSPC="_files aas_areamerging aas_cfg aas_create aas_edgemelting aas_facemerging aas_file aas_gsubdiv aas_map aas_prunenodes aas_store be_aas_bspc brushbsp bspc csg glfile l_bsp_ent l_bsp_hl l_bsp_q1 l_bsp_q2 l_bsp_q3 l_bsp_sin l_cmd l_log l_math l_mem l_poly l_qfiles l_threads l_utils leakfile map map_hl map_q1 map_q2 map_q3 map_sin nodraw portals textures tree
 deps/botlib/be_aas_bspq3 deps/botlib/be_aas_cluster deps/botlib/be_aas_move deps/botlib/be_aas_optimize deps/botlib/be_aas_reach deps/botlib/be_aas_sample deps/botlib/l_libvar deps/botlib/l_precomp deps/botlib/l_script deps/botlib/l_struct
 deps/qcommon/cm_load deps/qcommon/cm_patch deps/qcommon/cm_test deps/qcommon/cm_trace deps/qcommon/md4 deps/qcommon/unzip"

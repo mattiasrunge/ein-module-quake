@@ -4,8 +4,9 @@
 *.pk3
 *.ogg
 # But the game code the module builds and ships: ioquake3's and OpenArena's menus, ioquake3's game,
-# and Quake II's bots' files.
+# and Quake's and Quake II's bots' files.
 !assets/quake3-ui.pk3
 !assets/quake3-game.pk3
 !assets/openarena-ui.pk3
+!assets/quake-bots.pak
 !assets/quake2-bots.pak

@@ -1,3 +1,23 @@
+diff --git a/aas_create.c b/aas_create.c
+index c4443d3..854fb27 100644
+--- a/aas_create.c
++++ b/aas_create.c
+@@ -1080,11 +1080,12 @@ void AAS_Create(char *aasfile)
+ 		//fill out nodes that can't be reached
+ 		FillOutside(tree->headnode);
+ 	} //end if
++	//a Quake map's brushes, made again from its BSP, may leave a gap the
++	//map has none of: its areas are made all the same, those outside it
++	//reached from none inside
+ 	else
+ 	{
+-		LeakFile(tree);
+-		Error("**** leaked ****\n");
+-		return;
++		Log_Print("**** leaked ****: the areas outside the map are kept\n");
+ 	} //end else
+ 	//create AAS from the BSP tree
+ 	//==========================================
 diff --git a/deps/botlib/l_precomp.c b/deps/botlib/l_precomp.c
 index 04c17db..6ae85db 100644
 --- a/deps/botlib/l_precomp.c
@@ -67,3 +87,1010 @@ index ab9b790..31f31b2 100644
  //================================================================== Q3VM ===
  
  #ifdef Q3_VM
+diff --git a/l_bsp_q1.c b/l_bsp_q1.c
+index ec1745c..5fdce41 100644
+--- a/l_bsp_q1.c
++++ b/l_bsp_q1.c
+@@ -70,200 +70,245 @@ int				q1_numedges;
+ q1_dedge_t		*q1_dedges;//[MAX_MAP_EDGES];
+ 
+ int				q1_nummarksurfaces;
+-unsigned short	*q1_dmarksurfaces;//[MAX_MAP_MARKSURFACES];
++unsigned int	*q1_dmarksurfaces;//[MAX_MAP_MARKSURFACES];
+ 
+ int				q1_numsurfedges;
+ int				*q1_dsurfedges;//[MAX_MAP_SURFEDGES];
+ 
+ //=============================================================================
+ 
+-int q1_bspallocated = false;
+ int q1_allocatedbspmem = 0;
+ 
++//===========================================================================
++// Nothing is allocated until a map loads, which takes as much as its lumps
++// need (Q1_LoadBSPFile).
++//
++// Parameter:				-
++// Returns:					-
++// Changes Globals:		-
++//===========================================================================
+ void Q1_AllocMaxBSP(void)
+ {
+-	//models
+-	q1_nummodels = 0;
+-	q1_dmodels = (q1_dmodel_t *) GetMemory(Q1_MAX_MAP_MODELS * sizeof(q1_dmodel_t));
+-	q1_allocatedbspmem = Q1_MAX_MAP_MODELS * sizeof(q1_dmodel_t);
+-	//visibility
+-	q1_visdatasize = 0;
+-	q1_dvisdata = (byte *) GetMemory(Q1_MAX_MAP_VISIBILITY * sizeof(byte));
+-	q1_allocatedbspmem += Q1_MAX_MAP_VISIBILITY * sizeof(byte);
+-	//light data
+-	q1_lightdatasize = 0;
+-	q1_dlightdata = (byte *) GetMemory(Q1_MAX_MAP_LIGHTING * sizeof(byte));
+-	q1_allocatedbspmem += Q1_MAX_MAP_LIGHTING * sizeof(byte);
+-	//texture data
+-	q1_texdatasize = 0;
+-	q1_dtexdata = (byte *) GetMemory(Q1_MAX_MAP_MIPTEX * sizeof(byte)); // (dmiptexlump_t)
+-	q1_allocatedbspmem += Q1_MAX_MAP_MIPTEX * sizeof(byte);
+-	//entities
+-	q1_entdatasize = 0;
+-	q1_dentdata = (char *) GetMemory(Q1_MAX_MAP_ENTSTRING * sizeof(char));
+-	q1_allocatedbspmem += Q1_MAX_MAP_ENTSTRING * sizeof(char);
+-	//leaves
+-	q1_numleafs = 0;
+-	q1_dleafs = (q1_dleaf_t *) GetMemory(Q1_MAX_MAP_LEAFS * sizeof(q1_dleaf_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_LEAFS * sizeof(q1_dleaf_t);
+-	//planes
+-	q1_numplanes = 0;
+-	q1_dplanes = (q1_dplane_t *) GetMemory(Q1_MAX_MAP_PLANES * sizeof(q1_dplane_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_PLANES * sizeof(q1_dplane_t);
+-	//vertexes
+-	q1_numvertexes = 0;
+-	q1_dvertexes = (q1_dvertex_t *) GetMemory(Q1_MAX_MAP_VERTS * sizeof(q1_dvertex_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_VERTS * sizeof(q1_dvertex_t);
+-	//nodes
+-	q1_numnodes = 0;
+-	q1_dnodes = (q1_dnode_t *) GetMemory(Q1_MAX_MAP_NODES * sizeof(q1_dnode_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_NODES * sizeof(q1_dnode_t);
+-	//texture info
+-	q1_numtexinfo = 0;
+-	q1_texinfo = (q1_texinfo_t *) GetMemory(Q1_MAX_MAP_TEXINFO * sizeof(q1_texinfo_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_TEXINFO * sizeof(q1_texinfo_t);
+-	//faces
+-	q1_numfaces = 0;
+-	q1_dfaces = (q1_dface_t *) GetMemory(Q1_MAX_MAP_FACES * sizeof(q1_dface_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_FACES * sizeof(q1_dface_t);
+-	//clip nodes
+-	q1_numclipnodes = 0;
+-	q1_dclipnodes = (q1_dclipnode_t *) GetMemory(Q1_MAX_MAP_CLIPNODES * sizeof(q1_dclipnode_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_CLIPNODES * sizeof(q1_dclipnode_t);
+-	//edges
+-	q1_numedges = 0;
+-	q1_dedges = (q1_dedge_t *) GetMemory(Q1_MAX_MAP_EDGES * sizeof(q1_dedge_t));
+-	q1_allocatedbspmem += Q1_MAX_MAP_EDGES * sizeof(q1_dedge_t);
+-	//mark surfaces
+-	q1_nummarksurfaces = 0;
+-	q1_dmarksurfaces = (unsigned short *) GetMemory(Q1_MAX_MAP_MARKSURFACES * sizeof(unsigned short));
+-	q1_allocatedbspmem += Q1_MAX_MAP_MARKSURFACES * sizeof(unsigned short);
+-	//surface edges
+-	q1_numsurfedges = 0;
+-	q1_dsurfedges = (int *) GetMemory(Q1_MAX_MAP_SURFEDGES * sizeof(int));
+-	q1_allocatedbspmem += Q1_MAX_MAP_SURFEDGES * sizeof(int);
+-	//print allocated memory
+-	Log_Print("allocated ");
+-	PrintMemorySize(q1_allocatedbspmem);
+-	Log_Print(" of BSP memory\n");
+-} //end of the function Q1_AllocMaxBSP
+-
+-void Q1_FreeMaxBSP(void)
+-{
+-	//models
+-	q1_nummodels = 0;
+-	FreeMemory(q1_dmodels);
++	q1_nummodels = q1_visdatasize = q1_lightdatasize = q1_texdatasize = q1_entdatasize = 0;
++	q1_numleafs = q1_numplanes = q1_numvertexes = q1_numnodes = q1_numtexinfo = q1_numfaces = 0;
++	q1_numclipnodes = q1_numedges = q1_nummarksurfaces = q1_numsurfedges = 0;
+ 	q1_dmodels = NULL;
+-	//visibility
+-	q1_visdatasize = 0;
+-	FreeMemory(q1_dvisdata);
+-	q1_dvisdata = NULL;
+-	//light data
+-	q1_lightdatasize = 0;
+-	FreeMemory(q1_dlightdata);
+-	q1_dlightdata = NULL;
+-	//texture data
+-	q1_texdatasize = 0;
+-	FreeMemory(q1_dtexdata);
+-	q1_dtexdata = NULL;
+-	//entities
+-	q1_entdatasize = 0;
+-	FreeMemory(q1_dentdata);
++	q1_dvisdata = q1_dlightdata = q1_dtexdata = NULL;
+ 	q1_dentdata = NULL;
+-	//leaves
+-	q1_numleafs = 0;
+-	FreeMemory(q1_dleafs);
+ 	q1_dleafs = NULL;
+-	//planes
+-	q1_numplanes = 0;
+-	FreeMemory(q1_dplanes);
+ 	q1_dplanes = NULL;
+-	//vertexes
+-	q1_numvertexes = 0;
+-	FreeMemory(q1_dvertexes);
+ 	q1_dvertexes = NULL;
+-	//nodes
+-	q1_numnodes = 0;
+-	FreeMemory(q1_dnodes);
+ 	q1_dnodes = NULL;
+-	//texture info
+-	q1_numtexinfo = 0;
+-	FreeMemory(q1_texinfo);
+ 	q1_texinfo = NULL;
+-	//faces
+-	q1_numfaces = 0;
+-	FreeMemory(q1_dfaces);
+ 	q1_dfaces = NULL;
+-	//clip nodes
+-	q1_numclipnodes = 0;
+-	FreeMemory(q1_dclipnodes);
+ 	q1_dclipnodes = NULL;
+-	//edges
+-	q1_numedges = 0;
+-	FreeMemory(q1_dedges);
+ 	q1_dedges = NULL;
+-	//mark surfaces
+-	q1_nummarksurfaces = 0;
+-	FreeMemory(q1_dmarksurfaces);
+ 	q1_dmarksurfaces = NULL;
+-	//surface edges
+-	q1_numsurfedges = 0;
+-	FreeMemory(q1_dsurfedges);
+ 	q1_dsurfedges = NULL;
++	q1_allocatedbspmem = 0;
++} //end of the function Q1_AllocMaxBSP
++//===========================================================================
++//
++// Parameter:				-
++// Returns:					-
++// Changes Globals:		-
++//===========================================================================
++static void Q1_FreeLump(void **lump)
++{
++	if (*lump) FreeMemory(*lump);
++	*lump = NULL;
++} //end of the function Q1_FreeLump
++
++void Q1_FreeMaxBSP(void)
++{
++	Q1_FreeLump((void **) &q1_dmodels);
++	Q1_FreeLump((void **) &q1_dvisdata);
++	Q1_FreeLump((void **) &q1_dlightdata);
++	Q1_FreeLump((void **) &q1_dtexdata);
++	Q1_FreeLump((void **) &q1_dentdata);
++	Q1_FreeLump((void **) &q1_dleafs);
++	Q1_FreeLump((void **) &q1_dplanes);
++	Q1_FreeLump((void **) &q1_dvertexes);
++	Q1_FreeLump((void **) &q1_dnodes);
++	Q1_FreeLump((void **) &q1_texinfo);
++	Q1_FreeLump((void **) &q1_dfaces);
++	Q1_FreeLump((void **) &q1_dclipnodes);
++	Q1_FreeLump((void **) &q1_dedges);
++	Q1_FreeLump((void **) &q1_dmarksurfaces);
++	Q1_FreeLump((void **) &q1_dsurfedges);
+ 	//
+ 	Log_Print("freed ");
+ 	PrintMemorySize(q1_allocatedbspmem);
+ 	Log_Print(" of BSP memory\n");
+-	q1_allocatedbspmem = 0;
++	Q1_AllocMaxBSP();
+ } //end of the function Q1_FreeMaxBSP
+-//#endif //ME
++
++// A BSP 29 map's lumps as the file holds them, which load widened into the
++// structures every format shares; 2PSB's nodes and leafs are BSP2's with
++// BSP 29's bounds.
++typedef struct
++{
++	int		planenum;
++	short		children[2];
++	short		mins[3], maxs[3];
++	unsigned short	firstface, numfaces;
++} q1_dnode29_t;
++
++typedef struct
++{
++	int		planenum;
++	int		children[2];
++	short		mins[3], maxs[3];
++	unsigned int	firstface, numfaces;
++} q1_dnode2psb_t;
++
++typedef struct
++{
++	int		planenum;
++	short		children[2];
++} q1_dclipnode29_t;
++
++typedef struct
++{
++	unsigned short	v[2];
++} q1_dedge29_t;
++
++typedef struct
++{
++	short		planenum;
++	short		side;
++	int		firstedge;
++	short		numedges;
++	short		texinfo;
++	byte		styles[MAXLIGHTMAPS];
++	int		lightofs;
++} q1_dface29_t;
++
++typedef struct
++{
++	int		contents;
++	int		visofs;
++	short		mins[3], maxs[3];
++	unsigned short	firstmarksurface, nummarksurfaces;
++	byte		ambient_level[NUM_AMBIENTS];
++} q1_dleaf29_t;
++
++typedef struct
++{
++	int		contents;
++	int		visofs;
++	short		mins[3], maxs[3];
++	unsigned int	firstmarksurface, nummarksurfaces;
++	byte		ambient_level[NUM_AMBIENTS];
++} q1_dleaf2psb_t;
++
++q1_dheader_t *q1_header;
++int			q1_fileLength;
++
++//===========================================================================
++// The records of the lump `lump`, each `size` bytes, as the file has them:
++// their count in `count`.
++//
++// Parameter:				-
++// Returns:					-
++// Changes Globals:		-
++//===========================================================================
++static byte *Q1_Lump(int lump, int size, int *count)
++{
++	int length, ofs;
++
++	length = q1_header->lumps[lump].filelen;
++	ofs = q1_header->lumps[lump].fileofs;
++	if (length < 0 || ofs < 0 || ofs + length > q1_fileLength)
++		Error ("LoadBSPFile: lump %d is not in the file", lump);
++	if (length % size)
++		Error ("LoadBSPFile: odd lump size");
++	*count = length / size;
++	return (byte *)q1_header + ofs;
++} //end of the function Q1_Lump
++//===========================================================================
++// Room for `count` records of `size` bytes, at least one.
++//
++// Parameter:				-
++// Returns:					-
++// Changes Globals:		-
++//===========================================================================
++static void *Q1_LumpMemory(int count, int size)
++{
++	q1_allocatedbspmem += (count ? count : 1) * size;
++	return GetClearedMemory((count ? count : 1) * size);
++} //end of the function Q1_LumpMemory
++//===========================================================================
++// A BSP 29 child, which a map past 32767 nodes or clipnodes reads as
++// unsigned below their count (as QuakeSpasm does), or a BSP2 one.
++//
++// Parameter:				-
++// Returns:					-
++// Changes Globals:		-
++//===========================================================================
++static int Q1_Child29(short child, int count)
++{
++	int unsignedchild = (unsigned short) LittleShort(child);
++
++	return unsignedchild < count ? unsignedchild : unsignedchild - 65536;
++} //end of the function Q1_Child29
+ 
+ /*
+ =============
+-Q1_SwapBSPFile
++Q1_LoadBSPFile
+ 
+-Byte swaps all data in a bsp file.
++Loads a BSP 29, 2PSB or BSP2 map into the structures they share.
+ =============
+ */
+-void Q1_SwapBSPFile (qboolean todisk)
++void	Q1_LoadBSPFile(char *filename, int offset, int length)
+ {
+-	int i, j, k, c;
+-	q1_dmodel_t *d;
+-	q1_dmiptexlump_t *mtl;
++	int			i, j, k, version;
++	byte		*lump;
+ 
+-	
+-// models	
++//
++// load the file header
++//
++	q1_fileLength = LoadFile(filename, (void **)&q1_header, offset, length);
++	if (q1_fileLength < sizeof(q1_dheader_t))
++		Error ("%s is too short for a BSP file", filename);
++
++// swap the header
++	for (i=0 ; i< sizeof(q1_dheader_t)/4 ; i++)
++		((int *)q1_header)[i] = LittleLong ( ((int *)q1_header)[i]);
++
++	version = q1_header->version;
++	if (version != Q1_BSPVERSION && version != Q1_BSP2VERSION_2PSB && version != Q1_BSP2VERSION_BSP2)
++		Error ("%s is version %i, not %i, 2PSB or BSP2", filename, version, Q1_BSPVERSION);
++
++// the lumps every format holds alike
++	lump = Q1_Lump(Q1_LUMP_MODELS, sizeof(q1_dmodel_t), &q1_nummodels);
++	q1_dmodels = Q1_LumpMemory(q1_nummodels, sizeof(q1_dmodel_t));
++	memcpy(q1_dmodels, lump, q1_nummodels * sizeof(q1_dmodel_t));
+ 	for (i=0 ; i<q1_nummodels ; i++)
+ 	{
+-		d = &q1_dmodels[i];
+-
+ 		for (j=0 ; j<Q1_MAX_MAP_HULLS ; j++)
+-			d->headnode[j] = LittleLong (d->headnode[j]);
+-
+-		d->visleafs = LittleLong (d->visleafs);
+-		d->firstface = LittleLong (d->firstface);
+-		d->numfaces = LittleLong (d->numfaces);
+-		
++			q1_dmodels[i].headnode[j] = LittleLong (q1_dmodels[i].headnode[j]);
++		q1_dmodels[i].visleafs = LittleLong (q1_dmodels[i].visleafs);
++		q1_dmodels[i].firstface = LittleLong (q1_dmodels[i].firstface);
++		q1_dmodels[i].numfaces = LittleLong (q1_dmodels[i].numfaces);
+ 		for (j=0 ; j<3 ; j++)
+ 		{
+-			d->mins[j] = LittleFloat(d->mins[j]);
+-			d->maxs[j] = LittleFloat(d->maxs[j]);
+-			d->origin[j] = LittleFloat(d->origin[j]);
++			q1_dmodels[i].mins[j] = LittleFloat(q1_dmodels[i].mins[j]);
++			q1_dmodels[i].maxs[j] = LittleFloat(q1_dmodels[i].maxs[j]);
++			q1_dmodels[i].origin[j] = LittleFloat(q1_dmodels[i].origin[j]);
+ 		}
+ 	}
+ 
+-//
+-// vertexes
+-//
++	lump = Q1_Lump(Q1_LUMP_VERTEXES, sizeof(q1_dvertex_t), &q1_numvertexes);
++	q1_dvertexes = Q1_LumpMemory(q1_numvertexes, sizeof(q1_dvertex_t));
++	memcpy(q1_dvertexes, lump, q1_numvertexes * sizeof(q1_dvertex_t));
+ 	for (i=0 ; i<q1_numvertexes ; i++)
+-	{
+ 		for (j=0 ; j<3 ; j++)
+ 			q1_dvertexes[i].point[j] = LittleFloat(q1_dvertexes[i].point[j]);
+-	}
+-		
+-//
+-// planes
+-//	
++
++	lump = Q1_Lump(Q1_LUMP_PLANES, sizeof(q1_dplane_t), &q1_numplanes);
++	q1_dplanes = Q1_LumpMemory(q1_numplanes, sizeof(q1_dplane_t));
++	memcpy(q1_dplanes, lump, q1_numplanes * sizeof(q1_dplane_t));
+ 	for (i=0 ; i<q1_numplanes ; i++)
+ 	{
+ 		for (j=0 ; j<3 ; j++)
+@@ -271,253 +316,243 @@ void Q1_SwapBSPFile (qboolean todisk)
+ 		q1_dplanes[i].dist = LittleFloat(q1_dplanes[i].dist);
+ 		q1_dplanes[i].type = LittleLong(q1_dplanes[i].type);
+ 	}
+-	
+-//
+-// texinfos
+-//	
++
++	lump = Q1_Lump(Q1_LUMP_TEXINFO, sizeof(q1_texinfo_t), &q1_numtexinfo);
++	q1_texinfo = Q1_LumpMemory(q1_numtexinfo, sizeof(q1_texinfo_t));
++	memcpy(q1_texinfo, lump, q1_numtexinfo * sizeof(q1_texinfo_t));
+ 	for (i=0 ; i<q1_numtexinfo ; i++)
+ 	{
+ 		for (j=0 ; j<2 ; j++)
+-		{
+ 			for (k=0; k<4; k++)
+-			{
+ 				q1_texinfo[i].vecs[j][k] = LittleFloat (q1_texinfo[i].vecs[j][k]);
+-			}
+-		}
+ 		q1_texinfo[i].miptex = LittleLong(q1_texinfo[i].miptex);
+ 		q1_texinfo[i].flags = LittleLong(q1_texinfo[i].flags);
+ 	}
+-	
+-//
+-// faces
+-//
+-	for (i=0 ; i<q1_numfaces ; i++)
+-	{
+-		q1_dfaces[i].texinfo = LittleShort(q1_dfaces[i].texinfo);
+-		q1_dfaces[i].planenum = LittleShort(q1_dfaces[i].planenum);
+-		q1_dfaces[i].side = LittleShort(q1_dfaces[i].side);
+-		q1_dfaces[i].lightofs = LittleLong(q1_dfaces[i].lightofs);
+-		q1_dfaces[i].firstedge = LittleLong(q1_dfaces[i].firstedge);
+-		q1_dfaces[i].numedges = LittleShort(q1_dfaces[i].numedges);
+-	}
+ 
+-//
+-// nodes
+-//
+-	for (i=0 ; i<q1_numnodes ; i++)
+-	{
+-		q1_dnodes[i].planenum = LittleLong(q1_dnodes[i].planenum);
+-		for (j=0 ; j<3 ; j++)
+-		{
+-			q1_dnodes[i].mins[j] = LittleShort(q1_dnodes[i].mins[j]);
+-			q1_dnodes[i].maxs[j] = LittleShort(q1_dnodes[i].maxs[j]);
+-		}
+-		q1_dnodes[i].children[0] = LittleShort(q1_dnodes[i].children[0]);
+-		q1_dnodes[i].children[1] = LittleShort(q1_dnodes[i].children[1]);
+-		q1_dnodes[i].firstface = LittleShort(q1_dnodes[i].firstface);
+-		q1_dnodes[i].numfaces = LittleShort(q1_dnodes[i].numfaces);
+-	}
++	lump = Q1_Lump(Q1_LUMP_SURFEDGES, sizeof(int), &q1_numsurfedges);
++	q1_dsurfedges = Q1_LumpMemory(q1_numsurfedges, sizeof(int));
++	for (i=0 ; i<q1_numsurfedges ; i++)
++		q1_dsurfedges[i] = LittleLong(((int *)lump)[i]);
+ 
+-//
+-// leafs
+-//
+-	for (i=0 ; i<q1_numleafs ; i++)
++	lump = Q1_Lump(Q1_LUMP_TEXTURES, 1, &q1_texdatasize);
++	q1_dtexdata = Q1_LumpMemory(q1_texdatasize, 1);
++	memcpy(q1_dtexdata, lump, q1_texdatasize);
++	if (q1_texdatasize >= sizeof(int))
+ 	{
+-		q1_dleafs[i].contents = LittleLong(q1_dleafs[i].contents);
+-		for (j=0 ; j<3 ; j++)
+-		{
+-			q1_dleafs[i].mins[j] = LittleShort(q1_dleafs[i].mins[j]);
+-			q1_dleafs[i].maxs[j] = LittleShort(q1_dleafs[i].maxs[j]);
+-		}
++		q1_dmiptexlump_t *mtl = (q1_dmiptexlump_t *)q1_dtexdata;
+ 
+-		q1_dleafs[i].firstmarksurface = LittleShort(q1_dleafs[i].firstmarksurface);
+-		q1_dleafs[i].nummarksurfaces = LittleShort(q1_dleafs[i].nummarksurfaces);
+-		q1_dleafs[i].visofs = LittleLong(q1_dleafs[i].visofs);
+-	}
+-
+-//
+-// clipnodes
+-//
+-	for (i=0 ; i<q1_numclipnodes ; i++)
+-	{
+-		q1_dclipnodes[i].planenum = LittleLong(q1_dclipnodes[i].planenum);
+-		q1_dclipnodes[i].children[0] = LittleShort(q1_dclipnodes[i].children[0]);
+-		q1_dclipnodes[i].children[1] = LittleShort(q1_dclipnodes[i].children[1]);
+-	}
+-
+-//
+-// miptex
+-//
+-	if (q1_texdatasize)
+-	{
+-		mtl = (q1_dmiptexlump_t *)q1_dtexdata;
+-		if (todisk)
+-			c = mtl->nummiptex;
+-		else
+-			c = LittleLong(mtl->nummiptex);
+ 		mtl->nummiptex = LittleLong (mtl->nummiptex);
+-		for (i=0 ; i<c ; i++)
++		for (i=0 ; i<mtl->nummiptex && (i + 2) * sizeof(int) <= q1_texdatasize ; i++)
+ 			mtl->dataofs[i] = LittleLong(mtl->dataofs[i]);
+ 	}
+-	
+-//
+-// marksurfaces
+-//
+-	for (i=0 ; i<q1_nummarksurfaces ; i++)
+-		q1_dmarksurfaces[i] = LittleShort(q1_dmarksurfaces[i]);
+-
+-//
+-// surfedges
+-//
+-	for (i=0 ; i<q1_numsurfedges ; i++)
+-		q1_dsurfedges[i] = LittleLong(q1_dsurfedges[i]);
+-
+-//
+-// edges
+-//
+-	for (i=0 ; i<q1_numedges ; i++)
+-	{
+-		q1_dedges[i].v[0] = LittleShort(q1_dedges[i].v[0]);
+-		q1_dedges[i].v[1] = LittleShort(q1_dedges[i].v[1]);
+-	}
+-}
+ 
++	lump = Q1_Lump(Q1_LUMP_VISIBILITY, 1, &q1_visdatasize);
++	q1_dvisdata = Q1_LumpMemory(q1_visdatasize, 1);
++	memcpy(q1_dvisdata, lump, q1_visdatasize);
+ 
+-q1_dheader_t *q1_header;
+-int			q1_fileLength;
++	lump = Q1_Lump(Q1_LUMP_LIGHTING, 1, &q1_lightdatasize);
++	q1_dlightdata = Q1_LumpMemory(q1_lightdatasize, 1);
++	memcpy(q1_dlightdata, lump, q1_lightdatasize);
+ 
+-int Q1_CopyLump (int lump, void *dest, int size, int maxsize)
+-{
+-	int		length, ofs;
++	// room for the text to grow as Q1_UnparseEntities writes it
++	lump = Q1_Lump(Q1_LUMP_ENTITIES, 1, &q1_entdatasize);
++	q1_dentdata = Q1_LumpMemory(q1_entdatasize > Q1_MAX_MAP_ENTSTRING ? q1_entdatasize + 1 : Q1_MAX_MAP_ENTSTRING, 1);
++	memcpy(q1_dentdata, lump, q1_entdatasize);
+ 
+-	length = q1_header->lumps[lump].filelen;
+-	ofs = q1_header->lumps[lump].fileofs;
+-	
+-	if (length % size) {
+-		Error ("LoadBSPFile: odd lump size");
+-	}
+-	// somehow things got out of range
+-	if ((length/size) > maxsize) {
+-		printf("WARNING: exceeded max size for lump %d size %d > maxsize %d\n", lump, (length/size), maxsize);
+-		length = maxsize * size;
+-	}
+-	if ( ofs + length > q1_fileLength ) {
+-		printf("WARNING: exceeded file length for lump %d\n", lump);
+-		length = q1_fileLength - ofs;
+-		if ( length <= 0 ) {
+-			return 0;
++// the lumps BSP 29 holds narrower
++	if (version == Q1_BSPVERSION)
++	{
++		q1_dnode29_t *nodes;
++		q1_dclipnode29_t *clipnodes;
++		q1_dedge29_t *edges;
++		q1_dface29_t *faces;
++		q1_dleaf29_t *leafs;
++		unsigned short *marksurfaces;
++
++		nodes = (q1_dnode29_t *) Q1_Lump(Q1_LUMP_NODES, sizeof(q1_dnode29_t), &q1_numnodes);
++		q1_dnodes = Q1_LumpMemory(q1_numnodes, sizeof(q1_dnode_t));
++		for (i=0 ; i<q1_numnodes ; i++)
++		{
++			q1_dnodes[i].planenum = LittleLong(nodes[i].planenum);
++			for (j=0 ; j<3 ; j++)
++			{
++				q1_dnodes[i].mins[j] = LittleShort(nodes[i].mins[j]);
++				q1_dnodes[i].maxs[j] = LittleShort(nodes[i].maxs[j]);
++			}
++			for (j=0 ; j<2 ; j++)
++				q1_dnodes[i].children[j] = Q1_Child29(nodes[i].children[j], q1_numnodes);
++			q1_dnodes[i].firstface = (unsigned short) LittleShort(nodes[i].firstface);
++			q1_dnodes[i].numfaces = (unsigned short) LittleShort(nodes[i].numfaces);
+ 		}
+-	}
+ 
+-	memcpy (dest, (byte *)q1_header + ofs, length);
+-
+-	return length / size;
+-}
++		clipnodes = (q1_dclipnode29_t *) Q1_Lump(Q1_LUMP_CLIPNODES, sizeof(q1_dclipnode29_t), &q1_numclipnodes);
++		q1_dclipnodes = Q1_LumpMemory(q1_numclipnodes, sizeof(q1_dclipnode_t));
++		for (i=0 ; i<q1_numclipnodes ; i++)
++		{
++			q1_dclipnodes[i].planenum = LittleLong(clipnodes[i].planenum);
++			for (j=0 ; j<2 ; j++)
++				q1_dclipnodes[i].children[j] = Q1_Child29(clipnodes[i].children[j], q1_numclipnodes);
++		}
+ 
+-/*
+-=============
+-Q1_LoadBSPFile
+-=============
+-*/
+-void	Q1_LoadBSPFile(char *filename, int offset, int length)
+-{
+-	int			i;
+-	
+-//
+-// load the file header
+-//
+-	q1_fileLength = LoadFile(filename, (void **)&q1_header, offset, length);
++		edges = (q1_dedge29_t *) Q1_Lump(Q1_LUMP_EDGES, sizeof(q1_dedge29_t), &q1_numedges);
++		q1_dedges = Q1_LumpMemory(q1_numedges, sizeof(q1_dedge_t));
++		for (i=0 ; i<q1_numedges ; i++)
++			for (j=0 ; j<2 ; j++)
++				q1_dedges[i].v[j] = (unsigned short) LittleShort(edges[i].v[j]);
+ 
+-// swap the header
+-	for (i=0 ; i< sizeof(q1_dheader_t)/4 ; i++)
+-		((int *)q1_header)[i] = LittleLong ( ((int *)q1_header)[i]);
++		faces = (q1_dface29_t *) Q1_Lump(Q1_LUMP_FACES, sizeof(q1_dface29_t), &q1_numfaces);
++		q1_dfaces = Q1_LumpMemory(q1_numfaces, sizeof(q1_dface_t));
++		for (i=0 ; i<q1_numfaces ; i++)
++		{
++			q1_dfaces[i].planenum = (unsigned short) LittleShort(faces[i].planenum);
++			q1_dfaces[i].side = LittleShort(faces[i].side);
++			q1_dfaces[i].firstedge = LittleLong(faces[i].firstedge);
++			q1_dfaces[i].numedges = (unsigned short) LittleShort(faces[i].numedges);
++			q1_dfaces[i].texinfo = (unsigned short) LittleShort(faces[i].texinfo);
++			memcpy(q1_dfaces[i].styles, faces[i].styles, MAXLIGHTMAPS);
++			q1_dfaces[i].lightofs = LittleLong(faces[i].lightofs);
++		}
+ 
+-	if (q1_header->version != Q1_BSPVERSION)
+-		Error ("%s is version %i, not %i", filename, i, Q1_BSPVERSION);
+-
+-	q1_nummodels = Q1_CopyLump (Q1_LUMP_MODELS, q1_dmodels, sizeof(q1_dmodel_t), Q1_MAX_MAP_MODELS );
+-	q1_numvertexes = Q1_CopyLump (Q1_LUMP_VERTEXES, q1_dvertexes, sizeof(q1_dvertex_t), Q1_MAX_MAP_VERTS );
+-	q1_numplanes = Q1_CopyLump (Q1_LUMP_PLANES, q1_dplanes, sizeof(q1_dplane_t), Q1_MAX_MAP_PLANES );
+-	q1_numleafs = Q1_CopyLump (Q1_LUMP_LEAFS, q1_dleafs, sizeof(q1_dleaf_t), Q1_MAX_MAP_LEAFS );
+-	q1_numnodes = Q1_CopyLump (Q1_LUMP_NODES, q1_dnodes, sizeof(q1_dnode_t), Q1_MAX_MAP_NODES );
+-	q1_numtexinfo = Q1_CopyLump (Q1_LUMP_TEXINFO, q1_texinfo, sizeof(q1_texinfo_t), Q1_MAX_MAP_TEXINFO );
+-	q1_numclipnodes = Q1_CopyLump (Q1_LUMP_CLIPNODES, q1_dclipnodes, sizeof(q1_dclipnode_t), Q1_MAX_MAP_CLIPNODES );
+-	q1_numfaces = Q1_CopyLump (Q1_LUMP_FACES, q1_dfaces, sizeof(q1_dface_t), Q1_MAX_MAP_FACES );
+-	q1_nummarksurfaces = Q1_CopyLump (Q1_LUMP_MARKSURFACES, q1_dmarksurfaces, sizeof(q1_dmarksurfaces[0]), Q1_MAX_MAP_MARKSURFACES );
+-	q1_numsurfedges = Q1_CopyLump (Q1_LUMP_SURFEDGES, q1_dsurfedges, sizeof(q1_dsurfedges[0]), Q1_MAX_MAP_SURFEDGES );
+-	q1_numedges = Q1_CopyLump (Q1_LUMP_EDGES, q1_dedges, sizeof(q1_dedge_t), Q1_MAX_MAP_EDGES );
+-
+-	q1_texdatasize = Q1_CopyLump (Q1_LUMP_TEXTURES, q1_dtexdata, 1, Q1_MAX_MAP_MIPTEX );
+-	q1_visdatasize = Q1_CopyLump (Q1_LUMP_VISIBILITY, q1_dvisdata, 1, Q1_MAX_MAP_VISIBILITY );
+-	q1_lightdatasize = Q1_CopyLump (Q1_LUMP_LIGHTING, q1_dlightdata, 1, Q1_MAX_MAP_LIGHTING );
+-	q1_entdatasize = Q1_CopyLump (Q1_LUMP_ENTITIES, q1_dentdata, 1, Q1_MAX_MAP_ENTSTRING );
++		leafs = (q1_dleaf29_t *) Q1_Lump(Q1_LUMP_LEAFS, sizeof(q1_dleaf29_t), &q1_numleafs);
++		q1_dleafs = Q1_LumpMemory(q1_numleafs, sizeof(q1_dleaf_t));
++		for (i=0 ; i<q1_numleafs ; i++)
++		{
++			q1_dleafs[i].contents = LittleLong(leafs[i].contents);
++			q1_dleafs[i].visofs = LittleLong(leafs[i].visofs);
++			for (j=0 ; j<3 ; j++)
++			{
++				q1_dleafs[i].mins[j] = LittleShort(leafs[i].mins[j]);
++				q1_dleafs[i].maxs[j] = LittleShort(leafs[i].maxs[j]);
++			}
++			q1_dleafs[i].firstmarksurface = (unsigned short) LittleShort(leafs[i].firstmarksurface);
++			q1_dleafs[i].nummarksurfaces = (unsigned short) LittleShort(leafs[i].nummarksurfaces);
++			memcpy(q1_dleafs[i].ambient_level, leafs[i].ambient_level, NUM_AMBIENTS);
++		}
+ 
+-	FreeMemory(q1_header);		// everything has been copied out
+-		
+-//
+-// swap everything
+-//	
+-	Q1_SwapBSPFile (false);
+-}
++		marksurfaces = (unsigned short *) Q1_Lump(Q1_LUMP_MARKSURFACES, sizeof(unsigned short), &q1_nummarksurfaces);
++		q1_dmarksurfaces = Q1_LumpMemory(q1_nummarksurfaces, sizeof(unsigned int));
++		for (i=0 ; i<q1_nummarksurfaces ; i++)
++			q1_dmarksurfaces[i] = (unsigned short) LittleShort(marksurfaces[i]);
++	}
++// the lumps BSP2 and 2PSB hold as they load, but for 2PSB's bounds
++	else
++	{
++		unsigned int *marksurfaces;
+ 
+-//============================================================================
++		if (version == Q1_BSP2VERSION_BSP2)
++		{
++			lump = Q1_Lump(Q1_LUMP_NODES, sizeof(q1_dnode_t), &q1_numnodes);
++			q1_dnodes = Q1_LumpMemory(q1_numnodes, sizeof(q1_dnode_t));
++			memcpy(q1_dnodes, lump, q1_numnodes * sizeof(q1_dnode_t));
++			for (i=0 ; i<q1_numnodes ; i++)
++				for (j=0 ; j<3 ; j++)
++				{
++					q1_dnodes[i].mins[j] = LittleFloat(q1_dnodes[i].mins[j]);
++					q1_dnodes[i].maxs[j] = LittleFloat(q1_dnodes[i].maxs[j]);
++				}
++
++			lump = Q1_Lump(Q1_LUMP_LEAFS, sizeof(q1_dleaf_t), &q1_numleafs);
++			q1_dleafs = Q1_LumpMemory(q1_numleafs, sizeof(q1_dleaf_t));
++			memcpy(q1_dleafs, lump, q1_numleafs * sizeof(q1_dleaf_t));
++			for (i=0 ; i<q1_numleafs ; i++)
++				for (j=0 ; j<3 ; j++)
++				{
++					q1_dleafs[i].mins[j] = LittleFloat(q1_dleafs[i].mins[j]);
++					q1_dleafs[i].maxs[j] = LittleFloat(q1_dleafs[i].maxs[j]);
++				}
++		}
++		else
++		{
++			q1_dnode2psb_t *nodes;
++			q1_dleaf2psb_t *leafs;
+ 
+-FILE *q1_wadfile;
+-q1_dheader_t q1_outheader;
++			nodes = (q1_dnode2psb_t *) Q1_Lump(Q1_LUMP_NODES, sizeof(q1_dnode2psb_t), &q1_numnodes);
++			q1_dnodes = Q1_LumpMemory(q1_numnodes, sizeof(q1_dnode_t));
++			for (i=0 ; i<q1_numnodes ; i++)
++			{
++				q1_dnodes[i].planenum = nodes[i].planenum;
++				for (j=0 ; j<2 ; j++)
++					q1_dnodes[i].children[j] = nodes[i].children[j];
++				for (j=0 ; j<3 ; j++)
++				{
++					q1_dnodes[i].mins[j] = LittleShort(nodes[i].mins[j]);
++					q1_dnodes[i].maxs[j] = LittleShort(nodes[i].maxs[j]);
++				}
++				q1_dnodes[i].firstface = nodes[i].firstface;
++				q1_dnodes[i].numfaces = nodes[i].numfaces;
++			}
+ 
+-void Q1_AddLump (int lumpnum, void *data, int len)
+-{
+-	q1_lump_t *lump;
++			leafs = (q1_dleaf2psb_t *) Q1_Lump(Q1_LUMP_LEAFS, sizeof(q1_dleaf2psb_t), &q1_numleafs);
++			q1_dleafs = Q1_LumpMemory(q1_numleafs, sizeof(q1_dleaf_t));
++			for (i=0 ; i<q1_numleafs ; i++)
++			{
++				q1_dleafs[i].contents = leafs[i].contents;
++				q1_dleafs[i].visofs = leafs[i].visofs;
++				for (j=0 ; j<3 ; j++)
++				{
++					q1_dleafs[i].mins[j] = LittleShort(leafs[i].mins[j]);
++					q1_dleafs[i].maxs[j] = LittleShort(leafs[i].maxs[j]);
++				}
++				q1_dleafs[i].firstmarksurface = leafs[i].firstmarksurface;
++				q1_dleafs[i].nummarksurfaces = leafs[i].nummarksurfaces;
++				memcpy(q1_dleafs[i].ambient_level, leafs[i].ambient_level, NUM_AMBIENTS);
++			}
++		}
++		for (i=0 ; i<q1_numnodes ; i++)
++		{
++			q1_dnodes[i].planenum = LittleLong(q1_dnodes[i].planenum);
++			for (j=0 ; j<2 ; j++)
++				q1_dnodes[i].children[j] = LittleLong(q1_dnodes[i].children[j]);
++			q1_dnodes[i].firstface = LittleLong(q1_dnodes[i].firstface);
++			q1_dnodes[i].numfaces = LittleLong(q1_dnodes[i].numfaces);
++		}
++		for (i=0 ; i<q1_numleafs ; i++)
++		{
++			q1_dleafs[i].contents = LittleLong(q1_dleafs[i].contents);
++			q1_dleafs[i].visofs = LittleLong(q1_dleafs[i].visofs);
++			q1_dleafs[i].firstmarksurface = LittleLong(q1_dleafs[i].firstmarksurface);
++			q1_dleafs[i].nummarksurfaces = LittleLong(q1_dleafs[i].nummarksurfaces);
++		}
+ 
+-	lump = &q1_header->lumps[lumpnum];
+-	
+-	lump->fileofs = LittleLong(ftell(q1_wadfile));
+-	lump->filelen = LittleLong(len);
+-	SafeWrite(q1_wadfile, data, (len+3)&~3);
+-}
++		lump = Q1_Lump(Q1_LUMP_CLIPNODES, sizeof(q1_dclipnode_t), &q1_numclipnodes);
++		q1_dclipnodes = Q1_LumpMemory(q1_numclipnodes, sizeof(q1_dclipnode_t));
++		memcpy(q1_dclipnodes, lump, q1_numclipnodes * sizeof(q1_dclipnode_t));
++		for (i=0 ; i<q1_numclipnodes ; i++)
++		{
++			q1_dclipnodes[i].planenum = LittleLong(q1_dclipnodes[i].planenum);
++			for (j=0 ; j<2 ; j++)
++				q1_dclipnodes[i].children[j] = LittleLong(q1_dclipnodes[i].children[j]);
++		}
+ 
+-/*
+-=============
+-Q1_WriteBSPFile
++		lump = Q1_Lump(Q1_LUMP_EDGES, sizeof(q1_dedge_t), &q1_numedges);
++		q1_dedges = Q1_LumpMemory(q1_numedges, sizeof(q1_dedge_t));
++		memcpy(q1_dedges, lump, q1_numedges * sizeof(q1_dedge_t));
++		for (i=0 ; i<q1_numedges ; i++)
++			for (j=0 ; j<2 ; j++)
++				q1_dedges[i].v[j] = LittleLong(q1_dedges[i].v[j]);
++
++		lump = Q1_Lump(Q1_LUMP_FACES, sizeof(q1_dface_t), &q1_numfaces);
++		q1_dfaces = Q1_LumpMemory(q1_numfaces, sizeof(q1_dface_t));
++		memcpy(q1_dfaces, lump, q1_numfaces * sizeof(q1_dface_t));
++		for (i=0 ; i<q1_numfaces ; i++)
++		{
++			q1_dfaces[i].planenum = LittleLong(q1_dfaces[i].planenum);
++			q1_dfaces[i].side = LittleLong(q1_dfaces[i].side);
++			q1_dfaces[i].firstedge = LittleLong(q1_dfaces[i].firstedge);
++			q1_dfaces[i].numedges = LittleLong(q1_dfaces[i].numedges);
++			q1_dfaces[i].texinfo = LittleLong(q1_dfaces[i].texinfo);
++			q1_dfaces[i].lightofs = LittleLong(q1_dfaces[i].lightofs);
++		}
+ 
+-Swaps the bsp file in place, so it should not be referenced again
+-=============
+-*/
+-void	Q1_WriteBSPFile (char *filename)
+-{		
+-	q1_header = &q1_outheader;
+-	memset (q1_header, 0, sizeof(q1_dheader_t));
+-	
+-	Q1_SwapBSPFile (true);
++		marksurfaces = (unsigned int *) Q1_Lump(Q1_LUMP_MARKSURFACES, sizeof(unsigned int), &q1_nummarksurfaces);
++		q1_dmarksurfaces = Q1_LumpMemory(q1_nummarksurfaces, sizeof(unsigned int));
++		for (i=0 ; i<q1_nummarksurfaces ; i++)
++			q1_dmarksurfaces[i] = LittleLong(marksurfaces[i]);
++	}
+ 
+-	q1_header->version = LittleLong (Q1_BSPVERSION);
+-	
+-	q1_wadfile = SafeOpenWrite (filename);
+-	SafeWrite (q1_wadfile, q1_header, sizeof(q1_dheader_t));	// overwritten later
+-
+-	Q1_AddLump (Q1_LUMP_PLANES, q1_dplanes, q1_numplanes*sizeof(q1_dplane_t));
+-	Q1_AddLump (Q1_LUMP_LEAFS, q1_dleafs, q1_numleafs*sizeof(q1_dleaf_t));
+-	Q1_AddLump (Q1_LUMP_VERTEXES, q1_dvertexes, q1_numvertexes*sizeof(q1_dvertex_t));
+-	Q1_AddLump (Q1_LUMP_NODES, q1_dnodes, q1_numnodes*sizeof(q1_dnode_t));
+-	Q1_AddLump (Q1_LUMP_TEXINFO, q1_texinfo, q1_numtexinfo*sizeof(q1_texinfo_t));
+-	Q1_AddLump (Q1_LUMP_FACES, q1_dfaces, q1_numfaces*sizeof(q1_dface_t));
+-	Q1_AddLump (Q1_LUMP_CLIPNODES, q1_dclipnodes, q1_numclipnodes*sizeof(q1_dclipnode_t));
+-	Q1_AddLump (Q1_LUMP_MARKSURFACES, q1_dmarksurfaces, q1_nummarksurfaces*sizeof(q1_dmarksurfaces[0]));
+-	Q1_AddLump (Q1_LUMP_SURFEDGES, q1_dsurfedges, q1_numsurfedges*sizeof(q1_dsurfedges[0]));
+-	Q1_AddLump (Q1_LUMP_EDGES, q1_dedges, q1_numedges*sizeof(q1_dedge_t));
+-	Q1_AddLump (Q1_LUMP_MODELS, q1_dmodels, q1_nummodels*sizeof(q1_dmodel_t));
+-
+-	Q1_AddLump (Q1_LUMP_LIGHTING, q1_dlightdata, q1_lightdatasize);
+-	Q1_AddLump (Q1_LUMP_VISIBILITY, q1_dvisdata, q1_visdatasize);
+-	Q1_AddLump (Q1_LUMP_ENTITIES, q1_dentdata, q1_entdatasize);
+-	Q1_AddLump (Q1_LUMP_TEXTURES, q1_dtexdata, q1_texdatasize);
+-	
+-	fseek (q1_wadfile, 0, SEEK_SET);
+-	SafeWrite (q1_wadfile, q1_header, sizeof(q1_dheader_t));
+-	fclose (q1_wadfile);	
++	FreeMemory(q1_header);		// everything has been copied out
+ }
+ 
+-//============================================================================
+ 
+ /*
+ =============
+diff --git a/l_bsp_q1.h b/l_bsp_q1.h
+index 7cf459c..a94d8ce 100644
+--- a/l_bsp_q1.h
++++ b/l_bsp_q1.h
+@@ -54,6 +54,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ 
+ #define Q1_BSPVERSION	29
+ 
++// BSP2 and 2PSB, Quake maps past BSP 29's limits: their counts and indexes
++// are ints, and BSP2's bounds floats. They are read into the structures
++// below, which hold all three alike, a BSP 29 map's widened as it loads.
++#define Q1_BSP2VERSION_2PSB	(('B' << 24) | ('S' << 16) | ('P' << 8) | '2')
++#define Q1_BSP2VERSION_BSP2	(('2' << 24) | ('P' << 16) | ('S' << 8) | 'B')
++
+ typedef struct
+ {
+ 	int fileofs, filelen;
+@@ -143,17 +149,17 @@ typedef struct
+ typedef struct
+ {
+ 	int		planenum;
+-	short		children[2];	// negative numbers are -(leafs+1), not nodes
+-	short		mins[3];		// for sphere culling
+-	short		maxs[3];
+-	unsigned short	firstface;
+-	unsigned short	numfaces;	// counting both sides
++	int		children[2];	// negative numbers are -(leafs+1), not nodes
++	float		mins[3];		// for sphere culling
++	float		maxs[3];
++	unsigned int	firstface;
++	unsigned int	numfaces;	// counting both sides
+ } q1_dnode_t;
+ 
+ typedef struct
+ {
+ 	int		planenum;
+-	short		children[2];	// negative numbers are contents
++	int		children[2];	// negative numbers are contents
+ } q1_dclipnode_t;
+ 
+ 
+@@ -169,18 +175,18 @@ typedef struct q1_texinfo_s
+ // counterclockwise use of the edge in a face
+ typedef struct
+ {
+-	unsigned short	v[2];		// vertex numbers
++	unsigned int	v[2];		// vertex numbers
+ } q1_dedge_t;
+ 
+ #define	MAXLIGHTMAPS	4
+ typedef struct
+ {
+-	short		planenum;
+-	short		side;
++	int		planenum;
++	int		side;
+ 
+ 	int		firstedge;		// we must support > 64k edges
+-	short		numedges;	
+-	short		texinfo;
++	int		numedges;	
++	int		texinfo;
+ 
+ // lighting info
+ 	byte		styles[MAXLIGHTMAPS];
+@@ -203,11 +209,11 @@ typedef struct
+ 	int				contents;
+ 	int				visofs;				// -1 = no visibility info
+ 
+-	short				mins[3];			// for frustum culling
+-	short				maxs[3];
++	float				mins[3];			// for frustum culling
++	float				maxs[3];
+ 
+-	unsigned short	firstmarksurface;
+-	unsigned short	nummarksurfaces;
++	unsigned int	firstmarksurface;
++	unsigned int	nummarksurfaces;
+ 
+ 	byte		ambient_level[NUM_AMBIENTS];
+ } q1_dleaf_t;
+@@ -258,7 +264,7 @@ extern	int				q1_numedges;
+ extern	q1_dedge_t		*q1_dedges;//[MAX_MAP_EDGES];
+ 
+ extern	int				q1_nummarksurfaces;
+-extern	unsigned short	*q1_dmarksurfaces;//[MAX_MAP_MARKSURFACES];
++extern	unsigned int	*q1_dmarksurfaces;//[MAX_MAP_MARKSURFACES];
+ 
+ extern	int				q1_numsurfedges;
+ extern	int				*q1_dsurfedges;//[MAX_MAP_SURFEDGES];
+@@ -267,7 +273,6 @@ extern	int				*q1_dsurfedges;//[MAX_MAP_SURFEDGES];
+ void Q1_AllocMaxBSP(void);
+ void Q1_FreeMaxBSP(void);
+ void Q1_LoadBSPFile(char *filename, int offset, int length);
+-void Q1_WriteBSPFile(char *filename);
+ void Q1_PrintBSPFileSizes(void);
+ void Q1_ParseEntities(void);
+ void Q1_UnparseEntities(void);
+diff --git a/map.c b/map.c
+index 42d69ff..c25d707 100644
+--- a/map.c
++++ b/map.c
+@@ -366,8 +366,9 @@ void AddBrushBevels (mapbrush_t *b)
+ 
+ 			if (i == b->numsides)
+ 			{	// add a new side
+-				if (nummapbrushsides == MAX_MAP_BRUSHSIDES)
+-					Error ("MAX_MAP_BRUSHSIDES");
++				//the sides' room is brushsides', which a large map needs all of
++				if (nummapbrushsides == MAX_MAPFILE_BRUSHSIDES)
++					Error ("MAX_MAPFILE_BRUSHSIDES");
+ 				nummapbrushsides++;
+ 				b->numsides++;
+ 				VectorClear (normal);
+@@ -471,8 +472,8 @@ void AddBrushBevels (mapbrush_t *b)
+ 					if (k != b->numsides)
+ 						continue;	// wasn't part of the outer hull
+ 					// add this plane
+-					if (nummapbrushsides == MAX_MAP_BRUSHSIDES)
+-						Error ("MAX_MAP_BRUSHSIDES");
++					if (nummapbrushsides == MAX_MAPFILE_BRUSHSIDES)
++						Error ("MAX_MAPFILE_BRUSHSIDES");
+ 					nummapbrushsides++;
+ 					s2 = &b->original_sides[b->numsides];
+ 					s2->planenum = FindFloatPlane (normal, dist);
+@@ -1251,8 +1252,10 @@ int LoadMapFromBSP(struct quakefile_s *qf)
+ 		Sin_LoadMapFromBSP(qf->filename, qf->offset, qf->length);
+ 		Sin_FreeMaxBSP();
+ 	} //end if
+-	//the Quake1 bsp files don't have a ident only a version
+-	else if (idheader.ident == Q1_BSPVERSION)
++	//the Quake1 bsp files don't have a ident only a version, but BSP2's and
++	//2PSB's, Quake maps past its limits
++	else if (idheader.ident == Q1_BSPVERSION || idheader.ident == Q1_BSP2VERSION_2PSB ||
++				idheader.ident == Q1_BSP2VERSION_BSP2)
+ 	{
+ 		ResetMapLoading();
+ 		Q1_AllocMaxBSP();
+diff --git a/map_q1.c b/map_q1.c
+index ede944d..4422d04 100644
+--- a/map_q1.c
++++ b/map_q1.c
+@@ -181,7 +181,8 @@ void Q1_SplitBrush(bspbrush_t *brush, int planenum, int nodenum,
+ 		BoundBrush (b[i]);
+ 		for (j=0 ; j<3 ; j++)
+ 		{
+-			if (b[i]->mins[j] < -4096 || b[i]->maxs[j] > 4096)
++			//a BSP2 map may reach past BSP 29's 4096
++			if (b[i]->mins[j] < -MAX_MAP_BOUNDS || b[i]->maxs[j] > MAX_MAP_BOUNDS)
+ 			{
+ 				Log_Print("Q1_SplitBrush: bogus brush after clip\n");
+ 				break;

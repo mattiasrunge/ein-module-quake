@@ -1,9 +1,9 @@
 /**
- * A Quake II map's areas, the AAS file its bots work out their routes over as it loads, made by Quake
- * III's bspc (`assets/bspc.wasm`, `engine/quake2/build.sh`) in a worker of EiN's process of its own
- * (`bspc-worker.ts`), so a map's seconds of it never hold up EiN. They are made the first time the
- * map is played and kept in its game's `.bots` folder, under the map's name and the start of its
- * SHA-256: a map replaced by another of its name gets areas of its own, and the other's go. The
+ * A Quake or Quake II map's areas, the AAS file its bots work out their routes over as it loads, made
+ * by Quake III's bspc (`assets/bspc.wasm`, `engine/quake2/build.sh`) in a worker of EiN's process of
+ * its own (`bspc-worker.ts`), so a map's seconds of it never hold up EiN. They are made the first
+ * time the map is played and kept in its game's `.bots` folder, under the map's name and the start of
+ * its SHA-256: a map replaced by another of its name gets areas of its own, and the other's go. The
  * hosted map's are made before its server starts; those of the maps its levels' exits lead to while
  * it runs (`supplyAreas`).
  */
@@ -18,8 +18,45 @@ const MODULE = '/usr/modules/quake';
 /** The folder of a game's areas, beside its servers' `.servers`. */
 export const AREAS_FOLDER = '.bots';
 
-/** How long bspc may take: the largest of id's maps take ten seconds, and the server has yet to start. */
-const BSPC_MS = 90_000;
+/**
+ * How long bspc may take: id's maps take a second or ten, and the server has yet to start within the
+ * two minutes the games module gives it; the largest of Quake's BSP2 maps take longer, and are hosted
+ * without bots.
+ */
+const BSPC_MS = 100_000;
+
+/**
+ * bspc's settings for a Quake map: Quake's player, 32 by 32 by 56, whom botlib asks of crouched too,
+ * the same size, as Quake's never crouch. Without them bspc makes Quake II's areas, its default.
+ */
+const QUAKE_CFG = `bbox
+{
+	presencetype 2
+	flags 0x0000
+	mins {-16, -16, -24}
+	maxs {16, 16, 32}
+}
+
+bbox
+{
+	presencetype 4
+	flags 0x0001
+	mins {-16, -16, -24}
+	maxs {16, 16, 32}
+}
+
+settings
+{
+	phys_gravitydirection {0, 0, -1}
+	phys_maxsteepness 0.7
+}
+`;
+
+/** Whether `bsp` is a Quake map, BSP 29, BSP2 or 2PSB, by its first four bytes; Quake II's start with IBSP. */
+function isQuakeMap(bsp: Uint8Array): boolean {
+  const head = String.fromCharCode(...bsp.subarray(0, 4));
+  return head === '\x1d\0\0\0' || head === 'BSP2' || head === '2PSB';
+}
 
 /** The hex digits of a map's SHA-256 its areas' file is named by. */
 const HASH_DIGITS = 16;
@@ -66,26 +103,31 @@ export async function mapAreas(cmd: Command, game: string, map: string, bsp: Uin
 }
 
 /**
- * The maps the exits of the level `bsp` lead to: each target_changelevel's map as Quake II's server
- * reads it, past the cinematic or picture played first, without the `*` that starts a new unit or
- * the spawn point after `$`.
+ * The maps the exits of the level `bsp` lead to. A Quake II level's are each target_changelevel's
+ * map as its server reads it, past the cinematic or picture played first, without the `*` that
+ * starts a new unit or the spawn point after `$`. A Quake level goes on to its first
+ * trigger_changelevel's map, as id's game code does when a deathmatch ends, or to the start map when
+ * it has none.
  */
 export function exitsOf(bsp: Uint8Array): string[] {
   if (bsp.length < 16) return [];
+  const quake = isQuakeMap(bsp);
+  // The entities are the first lump, whose place a Quake map's header has after its version alone.
   const view = new DataView(bsp.buffer, bsp.byteOffset, bsp.byteLength);
-  const offset = view.getInt32(8, true);
-  const length = view.getInt32(12, true);
+  const offset = view.getInt32(quake ? 4 : 8, true);
+  const length = view.getInt32(quake ? 8 : 12, true);
   if (offset < 0 || length <= 0 || offset + length > bsp.length) return [];
   const text = new TextDecoder('latin1').decode(bsp.subarray(offset, offset + length));
   const maps = new Set<string>();
   for (const block of text.match(/\{[^{}]*\}/g) ?? []) {
     const keys = new Map([...block.matchAll(/"([^"]*)"\s*"([^"]*)"/g)].map(([, key, value]) => [key.toLowerCase(), value]));
-    if (keys.get('classname') !== 'target_changelevel') continue;
+    if (keys.get('classname') !== (quake ? 'trigger_changelevel' : 'target_changelevel')) continue;
     for (const piece of (keys.get('map') ?? '').split('+')) {
       const name = piece.replace(/^\*/, '').split('$')[0].toLowerCase();
       if (name && !name.includes('.')) maps.add(name);
     }
   }
+  if (quake) return [[...maps][0] ?? 'start'];
   return [...maps];
 }
 
@@ -204,7 +246,7 @@ async function runBspc(cmd: Command, bsp: Uint8Array): Promise<FromWorker> {
       answer.resolve({ error: event.message });
     };
     timer = setTimeout(() => answer.resolve({ error: `bspc took more than ${BSPC_MS / 1000} s` }), BSPC_MS);
-    const start: ToWorker = { glue, wasm, bsp: bsp.slice() };
+    const start: ToWorker = { glue, wasm, bsp: bsp.slice(), ...(isQuakeMap(bsp) ? { cfg: QUAKE_CFG } : {}) };
     worker.postMessage(start, [start.wasm.buffer as ArrayBuffer, start.bsp.buffer as ArrayBuffer]);
     return await answer.promise;
   } catch (error) {

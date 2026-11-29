@@ -1,0 +1,21 @@
+// bots.txt -- the bots that play Quake's deathmatch, each a line: its name,
+// the colours of its shirt and its pants (0 to 13, as Setup shows them),
+// and its character (bots/<name>_c.c). A bot added without a name is the
+// first of them not playing.
+
+Grunt		4	4		bots/grunt_c.c
+Athena		13	13		bots/athena_c.c
+Major		3	11		bots/major_c.c
+Jezebel		12	4		bots/jezebel_c.c
+Razor		1	1		bots/razor_c.c
+Stiletto	9	2		bots/stiletto_c.c
+Viper		3	3		bots/viper_c.c
+Voodoo		6	10		bots/voodoo_c.c
+Sniper		2	2		bots/major_c.c
+Cobalt		13	1		bots/athena_c.c
+Psycho		4	11		bots/razor_c.c
+Lotus		10	10		bots/jezebel_c.c
+Rampage		11	4		bots/grunt_c.c
+Venus		9	9		bots/stiletto_c.c
+Recon		5	3		bots/viper_c.c
+Jungle		6	6		bots/voodoo_c.c

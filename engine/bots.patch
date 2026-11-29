@@ -1,0 +1,412 @@
+diff --git a/source/host.c b/source/host.c
+index fd43691..bd628bd 100644
+--- a/source/host.c
++++ b/source/host.c
+@@ -368,6 +368,12 @@ void SV_DropClient (qboolean crash)
+ 		Sys_Printf ("Client %s removed\n",host_client->name);
+ 	}
+ 
++#ifdef EIN_BOTS
++// a client with no connection is a bot, which lets go of its state
++	if (!host_client->netconnection)
++		Bot_Dropped (host_client);
++#endif
++
+ // break the net connection
+ 	NET_Close (host_client->netconnection);
+ 	host_client->netconnection = NULL;
+@@ -426,7 +432,8 @@ void Host_ShutdownServer(qboolean crash)
+ 		count = 0;
+ 		for (i=0, host_client = svs.clients ; i<svs.maxclients ; i++, host_client++)
+ 		{
+-			if (host_client->active && host_client->message.cursize)
++			// a bot has no connection to flush
++			if (host_client->active && host_client->netconnection && host_client->message.cursize)
+ 			{
+ 				if (NET_CanSendMessage (host_client->netconnection))
+ 				{
+@@ -816,6 +823,9 @@ void Host_Init (quakeparms_t *parms)
+ 	Mod_Init ();
+ 	NET_Init ();
+ 	SV_Init ();
++#ifdef EIN_BOTS
++	Bot_Init ();
++#endif
+ 
+ 	Con_Printf ("Exe: "__TIME__" "__DATE__"\n");
+ 	Con_Printf ("%4.1f megabyte heap\n",parms->memsize/ (1024*1024.0));
+diff --git a/source/host_cmd.c b/source/host_cmd.c
+index a086fde..ea22bb1 100644
+--- a/source/host_cmd.c
++++ b/source/host_cmd.c
+@@ -86,7 +86,7 @@ void Host_Status_f (void)
+ 	{
+ 		if (!client->active)
+ 			continue;
+-		seconds = (int)(net_time - client->netconnection->connecttime);
++		seconds = client->netconnection ? (int)(net_time - client->netconnection->connecttime) : 0;
+ 		minutes = seconds / 60;
+ 		if (minutes)
+ 		{
+@@ -98,7 +98,7 @@ void Host_Status_f (void)
+ 		else
+ 			hours = 0;
+ 		print ("#%-2u %-16.16s  %3i  %2i:%02i:%02i\n", j+1, client->name, (int)client->edict->v.frags, hours, minutes, seconds);
+-		print ("   %s\n", client->netconnection->address);
++		print ("   %s\n", client->netconnection ? client->netconnection->address : "bot");
+ 	}
+ }
+ 
+@@ -1636,8 +1636,33 @@ void Host_Stopdemo_f (void)
+ Host_InitCommands
+ ==================
+ */
++/*
++==================
++Host_Bot_f
++
++addbot [name] [skill] and removebot [name]: the bots of a server EiN hosts,
++which a player's console sends on to it, as god is sent; a game of one's
++own has none.
++==================
++*/
++void Host_Bot_f (void)
++{
++#ifdef EIN_BOTS
++	Bot_Command_f ();
++#else
++	if (cmd_source == src_command)
++	{
++		Cmd_ForwardToServer ();
++		return;
++	}
++	SV_ClientPrintf ("This game has no bots.\n");
++#endif
++}
++
+ void Host_InitCommands (void)
+ {
++	Cmd_AddCommand ("addbot", Host_Bot_f);
++	Cmd_AddCommand ("removebot", Host_Bot_f);
+ 	Cmd_AddCommand ("status", Host_Status_f);
+ 	Cmd_AddCommand ("quit", Host_Quit_f);
+ 	Cmd_AddCommand ("god", Host_God_f);
+diff --git a/source/menu.c b/source/menu.c
+index 1a1a190..e6f7247 100644
+--- a/source/menu.c
++++ b/source/menu.c
+@@ -22,7 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ void (*vid_menudrawfn)(void);
+ void (*vid_menukeyfn)(int key);
+ 
+-enum {m_none, m_main, m_singleplayer, m_load, m_save, m_multiplayer, m_setup, m_net, m_options, m_video, m_keys, m_help, m_quit, m_serialconfig, m_modemconfig, m_lanconfig, m_gameoptions, m_search, m_slist} m_state;
++enum {m_none, m_main, m_singleplayer, m_load, m_save, m_multiplayer, m_setup, m_net, m_options, m_video, m_keys, m_help, m_quit, m_serialconfig, m_modemconfig, m_lanconfig, m_gameoptions, m_search, m_slist, m_bots} m_state;
+ 
+ void M_Menu_Main_f (void);
+ 	void M_Menu_SinglePlayer_f (void);
+@@ -61,12 +61,15 @@ void M_LanConfig_Draw (void);
+ void M_GameOptions_Draw (void);
+ void M_Search_Draw (void);
+ void M_ServerList_Draw (void);
++void M_Bots_Draw (void);
+ 
+ void M_Main_Key (int key);
+ 	void M_SinglePlayer_Key (int key);
+ 		void M_Load_Key (int key);
+ 		void M_Save_Key (int key);
+ 	void M_MultiPlayer_Key (int key);
++	void M_Bots_Key (int key);
++	void M_Menu_Bots_f (void);
+ 		void M_Setup_Key (int key);
+ 		void M_Net_Key (int key);
+ 	void M_Options_Key (int key);
+@@ -607,15 +610,28 @@ extern int m_net_cursor;
+ 
+ // Games are started from EiN's page, so New Game, which would host one in
+ // the player's own tab where nobody reaches it, is passed over: the menu is
+-// Join a Game, which searches for and joins the servers EiN runs, and Setup.
++// Join a Game, which searches for and joins the servers EiN runs, and Setup;
++// and on a deathmatch EiN hosts, Bots, which adds bots and takes them out.
+ #define NEW_GAME_ITEM	1
++#define BOTS_ITEM		3
++
++// Whether the player is in a deathmatch on another's server, which has bots.
++static qboolean M_ServerHasBots (void)
++{
++	return cls.state == ca_connected && !sv.active && cl.gametype == GAME_DEATHMATCH;
++}
++
++static int M_MultiPlayerItems (void)
++{
++	return M_ServerHasBots () ? BOTS_ITEM + 1 : MULTIPLAYER_ITEMS;
++}
+ 
+ void M_Menu_MultiPlayer_f (void)
+ {
+ 	key_dest = key_menu;
+ 	m_state = m_multiplayer;
+ 	m_entersound = true;
+-	if (m_multiplayer_cursor == NEW_GAME_ITEM)
++	if (m_multiplayer_cursor == NEW_GAME_ITEM || m_multiplayer_cursor >= M_MultiPlayerItems ())
+ 		m_multiplayer_cursor = 0;
+ }
+ 
+@@ -629,6 +645,8 @@ void M_MultiPlayer_Draw (void)
+ 	p = Draw_CachePic ("gfx/p_multi.lmp");
+ 	M_DrawPic ( (320-p->width)/2, 4, p);
+ 	M_DrawTransPic (72, 32, Draw_CachePic ("gfx/mp_menu.lmp") );
++	if (M_ServerHasBots ())
++		M_Print (76, 32 + BOTS_ITEM * 20 + 6, "Bots");
+ 
+ 	f = (int)(host_time * 10)%6;
+ 
+@@ -652,7 +670,7 @@ void M_MultiPlayer_Key (int key)
+ 		S_LocalSound ("misc/menu1.wav");
+ 		if (++m_multiplayer_cursor == NEW_GAME_ITEM)
+ 			m_multiplayer_cursor++;
+-		if (m_multiplayer_cursor >= MULTIPLAYER_ITEMS)
++		if (m_multiplayer_cursor >= M_MultiPlayerItems ())
+ 			m_multiplayer_cursor = 0;
+ 		break;
+ 
+@@ -661,7 +679,7 @@ void M_MultiPlayer_Key (int key)
+ 		if (--m_multiplayer_cursor == NEW_GAME_ITEM)
+ 			m_multiplayer_cursor--;
+ 		if (m_multiplayer_cursor < 0)
+-			m_multiplayer_cursor = MULTIPLAYER_ITEMS - 1;
++			m_multiplayer_cursor = M_MultiPlayerItems () - 1;
+ 		break;
+ 
+ 	case K_ENTER:
+@@ -680,6 +698,91 @@ void M_MultiPlayer_Key (int key)
+ 		case 2:
+ 			M_Menu_Setup_f ();
+ 			break;
++
++		case BOTS_ITEM:
++			M_Menu_Bots_f ();
++			break;
++		}
++	}
++}
++
++//=============================================================================
++/* BOTS MENU */
++
++// The bots of the deathmatch the player is in, on a server EiN hosts: one
++// added at a skill, the one the server picks, or the last added taken out,
++// with the server's addbot and removebot. addbot <name> in the console
++// adds one by name.
++
++int		bots_cursor;
++int		bots_skill = 1;
++#define	BOTS_ITEMS	3
++
++static char *bots_skills[] = {"easy", "medium", "hard", "harder", "nightmare"};
++
++void M_Menu_Bots_f (void)
++{
++	key_dest = key_menu;
++	m_state = m_bots;
++	m_entersound = true;
++}
++
++void M_Bots_Draw (void)
++{
++	qpic_t	*p;
++
++	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
++	p = Draw_CachePic ("gfx/p_multi.lmp");
++	M_DrawPic ( (320-p->width)/2, 4, p);
++
++	M_Print (16, 32, "                 skill");
++	M_Print (220, 32, bots_skills[bots_skill]);
++	M_Print (16, 48, "             add a bot");
++	M_Print (16, 56, "          remove a bot");
++
++	M_DrawCharacter (200, bots_cursor ? 40 + bots_cursor * 8 : 32, 12+((int)(realtime*4)&1));
++
++	M_PrintWhite (72, 80, "who joins a full game");
++	M_PrintWhite (72, 88, "takes a bot's place");
++}
++
++void M_Bots_Key (int key)
++{
++	switch (key)
++	{
++	case K_ESCAPE:
++		M_Menu_MultiPlayer_f ();
++		break;
++
++	case K_UPARROW:
++		S_LocalSound ("misc/menu1.wav");
++		if (--bots_cursor < 0)
++			bots_cursor = BOTS_ITEMS - 1;
++		break;
++
++	case K_DOWNARROW:
++		S_LocalSound ("misc/menu1.wav");
++		if (++bots_cursor >= BOTS_ITEMS)
++			bots_cursor = 0;
++		break;
++
++	case K_LEFTARROW:
++	case K_RIGHTARROW:
++	case K_ENTER:
++		m_entersound = true;
++		switch (bots_cursor)
++		{
++		case 0:
++			bots_skill = (bots_skill + (key == K_LEFTARROW ? 4 : 1)) % 5;
++			break;
++		case 1:
++			if (key == K_ENTER)
++				Cbuf_AddText (va ("addbot - %i\n", bots_skill + 1));
++			break;
++		case 2:
++			if (key == K_ENTER)
++				Cbuf_AddText ("removebot\n");
++			break;
+ 		}
+ 	}
+ }
+@@ -3013,6 +3116,10 @@ void M_Draw (void)
+ 		M_MultiPlayer_Draw ();
+ 		break;
+ 
++	case m_bots:
++		M_Bots_Draw ();
++		break;
++
+ 	case m_setup:
+ 		M_Setup_Draw ();
+ 		break;
+@@ -3105,6 +3212,10 @@ void M_Keydown (int key)
+ 		M_MultiPlayer_Key (key);
+ 		return;
+ 
++	case m_bots:
++		M_Bots_Key (key);
++		return;
++
+ 	case m_setup:
+ 		M_Setup_Key (key);
+ 		return;
+diff --git a/source/net_dgrm.c b/source/net_dgrm.c
+index b4fa1b9..b787648 100644
+--- a/source/net_dgrm.c
++++ b/source/net_dgrm.c
+@@ -922,8 +922,9 @@ static qsocket_t *_Datagram_CheckNewConnections (void)
+ 		MSG_WriteString(&net_message, client->name);
+ 		MSG_WriteLong(&net_message, client->colors);
+ 		MSG_WriteLong(&net_message, (int)client->edict->v.frags);
+-		MSG_WriteLong(&net_message, (int)(net_time - client->netconnection->connecttime));
+-		MSG_WriteString(&net_message, client->netconnection->address);
++		// a bot has no connection
++		MSG_WriteLong(&net_message, client->netconnection ? (int)(net_time - client->netconnection->connecttime) : 0);
++		MSG_WriteString(&net_message, client->netconnection ? client->netconnection->address : "bot");
+ 		*((int *)net_message.data) = BigLong(NETFLAG_CTL | (net_message.cursize & NETFLAG_LENGTH_MASK));
+ 		dfunc.Write (acceptsock, net_message.data, net_message.cursize, &clientaddr);
+ 		SZ_Clear(&net_message);
+@@ -1044,6 +1045,12 @@ static qsocket_t *_Datagram_CheckNewConnections (void)
+ 		}
+ 	}
+ 
++#ifdef EIN_BOTS
++	// with every place taken, a person takes a bot's
++	if (net_activeconnections >= svs.maxclients)
++		Bot_GiveSeat ();
++#endif
++
+ 	// allocate a QSocket
+ 	sock = NET_NewQSocket ();
+ 	if (sock == NULL)
+diff --git a/source/quakedef.h b/source/quakedef.h
+index 757dfef..4171a40 100644
+--- a/source/quakedef.h
++++ b/source/quakedef.h
+@@ -211,6 +211,9 @@ typedef struct
+ #include "client.h"
+ #include "progs.h"
+ #include "server.h"
++#ifdef EIN_BOTS
++#include "bots/bots.h"
++#endif
+ 
+ #include "model.h"
+ #include "d_iface.h"
+diff --git a/source/sv_main.c b/source/sv_main.c
+index b705037..f61e6d4 100644
+--- a/source/sv_main.c
++++ b/source/sv_main.c
+@@ -936,6 +936,14 @@ void SV_SendClientMessages (void)
+ 		if (!host_client->active)
+ 			continue;
+ 
++		// nothing goes to a bot, a client with no connection: what was
++		// written for it is let go
++		if (!host_client->netconnection)
++		{
++			SZ_Clear (&host_client->message);
++			continue;
++		}
++
+ 		if (host_client->spawned)
+ 		{
+ 			if (!SV_SendClientDatagram (host_client))
+@@ -1324,6 +1332,11 @@ void SV_SpawnServer (char *server)
+ 	for (i=0,host_client = svs.clients ; i<svs.maxclients ; i++, host_client++)
+ 		if (host_client->active)
+ 			SV_SendServerinfo (host_client);
++
++#ifdef EIN_BOTS
++	// a bot has no connection to come back over: it begins on the new map
++	Bot_SpawnServer ();
++#endif
+ 	
+ 	Con_DPrintf ("Server spawned.\n");
+ }
+diff --git a/source/sv_user.c b/source/sv_user.c
+index 3392dab..f8074d5 100644
+--- a/source/sv_user.c
++++ b/source/sv_user.c
+@@ -564,6 +564,10 @@ nextmsg:
+ 					ret = 1;
+ 				else if (Q_strncasecmp(s, "ban", 3) == 0)
+ 					ret = 1;
++				else if (Q_strncasecmp(s, "addbot", 6) == 0)
++					ret = 1;
++				else if (Q_strncasecmp(s, "removebot", 9) == 0)
++					ret = 1;
+ 				if (ret == 2)
+ 					Cbuf_InsertText (s);
+ 				else if (ret == 1)
+@@ -595,6 +599,12 @@ SV_RunClients
+ void SV_RunClients (void)
+ {
+ 	int				i;
++
++#ifdef EIN_BOTS
++	// the bots think, and say how they move this frame
++	if (!sv.paused)
++		Bot_Frame ();
++#endif
+ 	
+ 	for (i=0, host_client = svs.clients ; i<svs.maxclients ; i++, host_client++)
+ 	{
+@@ -603,6 +613,15 @@ void SV_RunClients (void)
+ 	
+ 		sv_player = host_client->edict;
+ 
++		// a bot, a client with no connection, sends nothing: it moves as
++		// Bot_Frame said
++		if (!host_client->netconnection)
++		{
++			if (host_client->spawned && !sv.paused)
++				SV_ClientThink ();
++			continue;
++		}
++
+ 		if (!SV_ReadClientMessage ())
+ 		{
+ 			SV_DropClient (false);	// client misbehaved...

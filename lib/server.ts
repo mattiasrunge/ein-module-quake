@@ -3,9 +3,9 @@
  * engine's dedicated server (`engine/server_ein.c`, `engine/quake2/server_ein.c`,
  * `engine/quake3/server_ein.c`), which the games module runs in a worker of its own
  * (`startWasmServer`), so a slow frame never holds up EiN, with the game's paks and files in its game
- * folder. A Quake II game has bots too, a deathmatch's or a cooperative game's: their files, and
- * the maps' areas (`bspc.ts`), which they work out their routes over, the hosted map's as it starts
- * and those of the maps its levels' exits lead to as it runs.
+ * folder. A Quake or Quake II game has bots too, a deathmatch's or, Quake II's, a cooperative
+ * game's: their files, and the maps' areas (`bspc.ts`), which they work out their routes over, the
+ * hosted map's as it starts and those of the maps its levels' exits lead to as it runs.
  */
 import type { Command } from '@ein/client';
 import type { ServerInfo } from '@games/api';
@@ -36,6 +36,11 @@ type ServerSpec = {
   extra?(info: ServerInfo): { name: string; path: string }[];
   /** Whether its bots play the game `info` hosts, on the maps' areas (`maps/<map>.aas`), made the first time each is played. */
   bots?(info: ServerInfo): boolean;
+  /**
+   * The folder its bots read their files and the map's areas from, apart from the game's, and the pak
+   * of the bots' files the service unpacks there; without one, the areas are in the game's folder.
+   */
+  botsFolder?: { folder: string; pak: string };
   modes: string[];
   args(info: ServerInfo): string[];
 };
@@ -94,8 +99,13 @@ const SPECS: Record<EngineName, ServerSpec> = {
     folder: () => '/id1',
     build: 'quake-server',
     // Quake's paks are given whole: one with fewer files than id's is a modified game, which the
-    // shareware episode refuses to run.
+    // shareware episode refuses to run. So are its bots' files and the map's areas, which the server
+    // reads from /bots instead (engine/bots), the bots' pak unpacked there.
+    bots: (info) => info.mode === 'deathmatch',
+    botsFolder: { folder: '/bots', pak: `${MODULE}/assets/quake-bots.pak` },
     // -dedicated sets deathmatch when it has room for more than one; a cooperative game says otherwise.
+    // The bots its host chose fill a deathmatch up to as many (bot_minplayers) at their skill, 1 to 5
+    // (bot_skill).
     modes: ['deathmatch', 'coop'],
     args: (
       info,
@@ -106,6 +116,7 @@ const SPECS: Record<EngineName, ServerSpec> = {
       '+hostname',
       hostname(info),
       ...(info.mode === 'coop' ? ['+deathmatch', '0', '+coop', '1'] : []),
+      ...(info.bots ? ['+bot_minplayers', String(info.bots.fill), '+bot_skill', info.bots.skill] : []),
       ...limits(info, false),
       '+map',
       info.map,
@@ -190,16 +201,19 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
   const { paks, files } = await gameData(cmd, info, spec);
   const bots = spec.bots?.(info) ?? false;
   const bsp = bots ? mapFile(paks, files, `maps/${info.map}.bsp`) : undefined;
-  const aas = bsp && await mapAreas(cmd, info.game, info.map, bsp, io.log);
-  if (aas) files.push({ name: `maps/${info.map}.aas`, data: aas });
   const folder = spec.folder(info);
+  const placed = [...paks, ...files].map(({ name, data }) => ({ path: `${folder}/${name}`, data }));
+  const areas = spec.botsFolder?.folder ?? folder;
+  const aas = bsp && await mapAreas(cmd, info.game, info.map, bsp, io.log);
+  if (aas) placed.push({ path: `${areas}/maps/${info.map}.aas`, data: aas });
+  if (bots && spec.botsFolder) placed.push(...unpack(await readWhole(cmd, spec.botsFolder.pak), spec.botsFolder.folder));
   // The map it plays now, as it says.
   let playing = info.map;
   const game = await startWasmServer(cmd, {
     glue: `${MODULE}/assets/${spec.build}.js`,
     wasm: `${MODULE}/assets/${spec.build}.wasm`,
     args: spec.args(info),
-    files: [...paks, ...files].map(({ name, data }) => ({ path: `${folder}/${name}`, data })),
+    files: placed,
   }, {
     ...io,
     status: (map, players) => {
@@ -214,7 +228,7 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
     game: info.game,
     ...maps,
     playing: () => playing,
-    give: (map, data) => game.write(`${folder}/maps/${map}.aas`, data),
+    give: (map, data) => game.write(`${areas}/maps/${map}.aas`, data),
     stopped: () => stopped,
     log: io.log,
   }).catch((error) => io.log(`${info.game}: the maps' areas stopped: ${error instanceof Error ? error.message : String(error)}`));
@@ -229,7 +243,7 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
 
 /**
  * The maps of the game in the folder `game`, read from its paks and its folder when asked for, as
- * Quake II's file system finds them: the last pak that has one, else the folder. The paks' bytes
+ * Quake's and Quake II's file systems find them: the last pak that has one, else the folder. The paks' bytes
  * the server was given are its own by then.
  */
 async function gameMaps(cmd: Command, game: string): Promise<{ has(map: string): boolean; read(map: string): Promise<Uint8Array | undefined> }> {
@@ -257,12 +271,23 @@ async function gameMaps(cmd: Command, game: string): Promise<{ has(map: string):
   return { has: (map) => where.has(map), read: async (map) => await where.get(map)?.() };
 }
 
+/**
+ * The files of the pak `pak`, each at its path in `folder`, each in bytes of its own: the server's
+ * worker takes each file's bytes as its own.
+ */
+function unpack(pak: Uint8Array, folder: string): { path: string; data: Uint8Array }[] {
+  const directory = pakDirectory(pak.subarray(0, PAK_HEADER_SIZE));
+  if (!directory) throw new Error(`${folder}'s files are not a pak`);
+  return [...pakEntries(pak.subarray(directory.offset, directory.offset + directory.length)).values()]
+    .map((entry) => ({ path: `${folder}/${entry.name}`, data: pak.slice(entry.at, entry.at + entry.size) }));
+}
+
 /** Files by their names in a game folder, and their bytes. */
 type Files = { name: string; data: Uint8Array }[];
 
 /**
- * The file `name` as the server reads it: from the last pak that has it, as Quake II's file system
- * looks in the paks before the folder, or from the folder.
+ * The file `name` as the server reads it: from the last pak that has it, as Quake's and Quake II's
+ * file systems look in the paks before the folder, or from the folder.
  */
 function mapFile(paks: Files, files: Files, name: string): Uint8Array | undefined {
   for (const pak of [...paks].reverse()) {

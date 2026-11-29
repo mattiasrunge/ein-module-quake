@@ -14,9 +14,10 @@ See the GNU General Public License for more details.
 
 */
 // botlib_ein.c -- what Quake III's bot library and its shared code take of
-// Quake III's engine, for Quake II's dedicated server, which they are
-// linked into with their names prefixed (build.sh): its errors and
-// messages, which go to the game through the library's own imports.
+// Quake III's engine, for Quake's and Quake II's dedicated servers, which
+// they are linked into with their names prefixed (each one's build.sh):
+// its errors and messages, which go to the game through the library's own
+// imports.
 // Compiled with Quake III's headers, beside botlib.
 
 #include "../ioq3/qcommon/q_shared.h"

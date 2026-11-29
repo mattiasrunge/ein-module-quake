@@ -8,7 +8,7 @@
 # and the bots that play on it (server_ein.c, bots/), which the quake-server service runs:
 # assets/quake2-server.js and assets/quake2-server.wasm, with the bots' files in
 # assets/quake2-bots.pak; and Quake III's bspc, which the service makes a map's routes for the bots
-# with: assets/bspc.js and assets/bspc.wasm.
+# with, Quake's maps' too: assets/bspc.js and assets/bspc.wasm.
 #
 #   docker buildx build --file engine/quake2/Containerfile --output type=local,dest=assets engine/quake2
 #
@@ -84,10 +84,11 @@ RUN git -C /src apply /src/bots.patch
 
 # Quake III's bot library, botlib, from ioquake3 at the commit Quake III is built from
 # (engine/quake3/Containerfile): its own code, Quake III's shared code it is written against and its
-# bots' characteristics (chars.h). GPL-2.0-or-later. botlib.patch: a map's player size is the one its
-# areas were made for, Quake II's teleporters are points, its jump pads push along their angle for as
-# long as one is in them, a Quake II map's routes are worked out as it loads and saved nowhere, and
-# bots that never chat read no chat files.
+# bots' characteristics (chars.h). GPL-2.0-or-later. botlib.patch, which Quake's build applies too
+# (engine/Containerfile): a map's player size is the one its areas were made for, Quake II's
+# teleporters are points, its jump pads push along their angle for as long as one is in them, a Quake
+# or Quake II map's routes are worked out as it loads and saved nowhere, and bots that never chat read
+# no chat files.
 ARG IOQ3_COMMIT=52088b9eae247d8e321c8dc1fb49a879652854f9
 RUN git init -q /ioq3 \
   && git -C /ioq3 fetch -q --depth 1 https://github.com/ioquake/ioq3.git ${IOQ3_COMMIT} \
@@ -99,14 +100,18 @@ RUN git -C /ioq3 apply /ioq3/botlib.patch \
   && cp /ioq3/code/game/chars.h /src/ioq3/game/
 
 # Quake III's map compiler, bspc, from id's Quake III Arena as TTimo keeps it building, pinned.
-# GPL-2.0-or-later. It makes a Quake II map's areas, over which botlib works out the routes.
+# GPL-2.0-or-later. It makes a Quake or Quake II map's areas, over which botlib works out the routes.
 ARG BSPC_COMMIT=10d23c5ebd042ddc5d03e17de0f560f5076649dc
 RUN git init -q /bspc \
   && git -C /bspc fetch -q --depth 1 https://github.com/TTimo/bspc.git ${BSPC_COMMIT} \
   && git -C /bspc checkout -q FETCH_HEAD
 
 # bspc builds with a compiler of today's: its copy of Quake III's platform header knows Emscripten,
-# as ioquake3's does, and its script reader declares what it calls and keeps its clock in a time_t.
+# as ioquake3's does, and its script reader declares what it calls and keeps its clock in a time_t. It
+# reads BSP2 and 2PSB maps too, which Quake plays (engine/bsp2.patch), into wider structures that hold
+# all three, and BSP 29 maps past 32767 nodes as QuakeSpasm does; a map's brush sides have the room
+# bspc keeps for them, and a Quake map whose brushes, made again from its BSP, leak still gets its
+# areas.
 COPY bspc.patch /bspc/
 RUN git -C /bspc apply /bspc/bspc.patch
 

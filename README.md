@@ -314,7 +314,7 @@ Playing together is in the game's page's header, beside the sound and full
 screen. **Start server** starts a server of the game that everyone here can play
 on: choose the map, deathmatch (everyone against everyone) or cooperative
 (together against the monsters), and how many may play, from 2 to 16, and for a
-Quake II game or a Quake III deathmatch its bots (below). A Quake
+Quake II game, or a Quake or Quake III deathmatch, its bots (below). A Quake
 III game is hosted as a deathmatch, its free for all; it has no cooperative
 game. A deathmatch ends when a player reaches its frag limit, 20 unless its host
 says otherwise, or when its time limit runs out, none unless its host sets one;
@@ -371,7 +371,7 @@ among them, and each gives up its place as someone joins. In the game, Escape >
 **skill**, then **add bot**; **playing** lists the bots in the game, and
 **remove bot** takes the one chosen out. Anyone who plays on the server may.
 Each bot takes one of the places the server was started with, and a person who
-joins a game whose every place is taken takes a bot's. Quake has no bots yet.
+joins a game whose every place is taken takes a bot's.
 
 In a deathmatch the bots go for the items they want and fight everyone. In a
 cooperative game they fight the monsters, and each follows the person nearest
@@ -385,14 +385,28 @@ the doors on their way that do not open as they come: they press or shoot the
 button, or walk into the trigger, that opens one, through relays and the locks
 of keys they hold.
 
-The bots go by a map's areas, which Quake III's map compiler, bspc, makes from
-it the first time the map is played, in a few seconds (`assets/bspc.wasm`), and
-which are kept in the game's folder, in `.bots`, under the map's name; the
-routes between them are worked out as the map loads, in under a second. The
-hosted map's are made before its server starts; those of the maps its levels'
-exits lead to are made one at a time while it runs, nearest first, so a game
-reaching a map whose areas are still being made has its bots wait for them, as
-long as bspc may take. A map bspc makes no areas of has no bots.
+A Quake deathmatch has Quake III's bots as well, which play id's game code as
+players do, its weapons, items and powerups, so a mission pack or a mod that
+keeps id's has them too. **Start server** turns on **Bots** as for Quake II. In
+the game, Escape > **Multiplayer** > **Bots** sets the **skill**; **add a bot**
+adds one, the first of the game's sixteen who is not playing, and **remove a
+bot** takes out the last one added. In the console, `addbot <name> [skill]`
+adds one by name and `removebot <name>` takes that one out. Anyone who plays on
+the server may. Each bot takes one of the places the server was started with,
+and a person who joins a game whose every place is taken takes a bot's. They go
+for the items they want, fight everyone and ride the pushes (`trigger_push`);
+they open no doors, and a cooperative game has no bots.
+
+The bots of Quake and Quake II go by a map's areas, which Quake III's map
+compiler, bspc, makes from it the first time the map is played
+(`assets/bspc.wasm`), in a second or ten for id's maps and a minute or more for
+the largest of Quake's BSP2 maps, and which are kept in the game's folder, in
+`.bots`, under the map's name; the routes between them are worked out as the
+map loads, in under a second. The hosted map's are made before its server
+starts; those of the maps its levels' exits lead to are made one at a time
+while it runs, nearest first, so a game reaching a map whose areas are still
+being made has its bots wait for them, as long as bspc may take. A map bspc
+makes no areas of, or none within a minute and a half, has no bots.
 
 The game's server runs on EiN, not in anyone's browser: the module's
 `quake-server` service runs each hosted game as Quake's, Quake II's or Quake
@@ -433,16 +447,18 @@ folder alone, which is all they read.
 The games module's commands host, list, join and stop the games, of this module
 as of any other; a game is the module's name and the game's folder:
 
-| Command                                                                                          | What it does                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `games-host quake <game> [map] [--max N] [--mode M] [--bots S --fill F] [--frags N --minutes T]` | Hosts a game (`--mode deathmatch` or `coop`) and prints its id once its server runs; a Quake II game with bots of skill `S`, 1 to 5, until `F` play; a deathmatch ends at `N` frags (20 when not given) or after `T` minutes (none when not given), 0 for no limit |
-| `games-servers [--module quake]`                                                                 | Lists the hosted games, with who plays in each                                                                                                                                                                                                                     |
-| `games-join <id>`, `games-stop <id>`                                                             | The way into a game, and stopping it                                                                                                                                                                                                                               |
+| Command                                                                                          | What it does                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `games-host quake <game> [map] [--max N] [--mode M] [--bots S --fill F] [--frags N --minutes T]` | Hosts a game (`--mode deathmatch` or `coop`) and prints its id once its server runs; a game with bots of skill `S`, 1 to 5, until `F` play; a deathmatch ends at `N` frags (20 when not given) or after `T` minutes (none when not given), 0 for no limit |
+| `games-servers [--module quake]`                                                                 | Lists the hosted games, with who plays in each                                                                                                                                                                                                            |
+| `games-join <id>`, `games-stop <id>`                                                             | The way into a game, and stopping it                                                                                                                                                                                                                      |
 
 The game's own console works as well: `status`, `say`, `kill`, and on a Quake
 III server `addbot <name> [skill]` and `removebot <player number>`, which its
 **Add Bots** and **Remove Bots** send; on a Quake II server `cmd addbot
-[name] [skill]` and `cmd removebot <name>`, which its **bots** menu sends.
+[name] [skill]` and `cmd removebot <name>`, which its **bots** menu sends; on a
+Quake deathmatch `addbot [name] [skill]` and `removebot [name]`, which its
+**Bots** menu sends, the last one added without a name.
 
 ## Saved games and settings
 
@@ -597,7 +613,7 @@ them, and **music** turns the music on and off.
 | `lib/pk3.ts`                                                                      | Reads a pk3's central directory and the files in it, and trims a pk3 to the files a Quake III server reads.                                                                                                                                                                                                                               |
 | `bin/quake-fetch`                                                                 | Fetches Quake III Arena's demo into the games folder for `games-fetch`, which fetches the other free games itself.                                                                                                                                                                                                                        |
 | `bin/quake-server`, `services/quake-server/`                                      | The service that runs the hosted games with the games module's `GameServers`: `lib/server.ts` runs each server in a worker of its own with the games module's `startWasmServer`.                                                                                                                                                          |
-| `lib/bspc.ts`, `lib/bspc-worker.ts`                                               | A Quake II map's areas for its bots, made by bspc in a worker of its own the first time the map is played, and kept in the game's `.bots` folder; a running server is given those of the maps its levels' exits lead to.                                                                                                                  |
+| `lib/bspc.ts`, `lib/bspc-worker.ts`                                               | A Quake or Quake II map's areas for its bots, made by bspc in a worker of its own the first time the map is played, and kept in the game's `.bots` folder; a running server is given those of the maps its levels' exits lead to.                                                                                                         |
 | `engine/quakegeneric_ein.c`                                                       | quakegeneric's platform layer for the page: the frame, keys, mouse, start-up, and whether a menu is up and the frame fullscreen.                                                                                                                                                                                                          |
 | `engine/gl_main.c`                                                                | Quake's WebGL 2 renderer: the context on the worker's canvas, the view, and the last pass with the 2D, the shifts and the gamma.                                                                                                                                                                                                          |
 | `engine/gl_world.c`                                                               | The WebGL renderer's world and brush models: their surfaces, lightmaps, water and sky.                                                                                                                                                                                                                                                    |
@@ -622,6 +638,9 @@ them, and **music** turns the music on and off.
 | `engine/controls.patch`                                                           | Puts the previous weapon (`impulse 12`) beside the next in Customize controls, and a Crosshair line in Options.                                                                                                                                                                                                                           |
 | `engine/menu.patch`                                                               | Makes the main menu's Multiplayer the player's setup, without the menu of joining and starting a game, which the page does.                                                                                                                                                                                                               |
 | `engine/server_ein.c`, `engine/build.sh`                                          | Quake's dedicated server's platform layer, and the build of the game and the server.                                                                                                                                                                                                                                                      |
+| `engine/bots.patch`                                                               | Seats a bot as a client with no connection, begins bots on a new map, moves them by their bots' commands, leaves them out of what is sent, gives a person a bot's place in a full game; `addbot` and `removebot`; the Multiplayer menu's **Bots**.                                                                                        |
+| `engine/bots/`                                                                    | The bots in Quake's server: `bot_main.c` sets botlib up, works out a map's routes, seats and drops bots and turns their input into commands; `bot_ai.c` is how they play, Quake III's AI trimmed to Quake's deathmatch.                                                                                                                   |
+| `engine/botfiles/`                                                                | The bots' own files, in Quake's terms, after OpenArena's: the items and weapons, the weights they choose them by, and each bot's character.                                                                                                                                                                                               |
 | `engine/quake2/quake2_ein.c`                                                      | Yamagi Quake II's entry for the page: start-up, a frame a tick, keys and the characters they type, and whether a menu is up and the frame fullscreen.                                                                                                                                                                                     |
 | `engine/quake2/glimp_ein.c`, `engine/quake2/gl3_ein.c`                            | Quake II's video: the WebGL 2 context its OpenGL ES 3 renderer draws with, the software renderer's frame, the mode's size or the screen's.                                                                                                                                                                                                |
 | `engine/quake2/input_ein.c`                                                       | The mouse's movement, which looks as the game's own input makes it; no gamepad.                                                                                                                                                                                                                                                           |
@@ -640,7 +659,7 @@ them, and **music** turns the music on and off.
 | `engine/quake2/bots.patch`                                                        | Seats a bot as a client nothing is sent to, gives a person a bot's place in a full game, begins bots on a new map once a level come back to is read, leaves them out of who plays and out of a level's exits; calls the bots from the server's game code; the Multiplayer menu's **bots**; a player heard before seen in their own voice. |
 | `engine/quake2/bots/`                                                             | The bots in the server's game code: `bot_main.c` sets botlib up, works out a map's routes, seats and drops bots and turns their input into commands; `bot_ai.c` is how they play, Quake III's AI trimmed to Quake II's deathmatch and cooperative game, with its doors' buttons and triggers.                                             |
 | `engine/quake2/botfiles/`                                                         | The bots' own files, in Quake II's terms, after OpenArena's: the items and weapons, the weights they choose them by, and each bot's character.                                                                                                                                                                                            |
-| `engine/quake2/botlib_ein.c`, `engine/quake2/botlib.patch`                        | What botlib takes of Quake III's engine; Quake II's player size, teleporters and jump pads, its routes worked out as a map loads and saved nowhere, no chat files.                                                                                                                                                                        |
+| `engine/quake2/botlib_ein.c`, `engine/quake2/botlib.patch`                        | What botlib takes of Quake III's engine, in Quake's server too; the map's player size, Quake II's teleporters and its jump pads, Quake's too, routes worked out as a map loads and saved nowhere, no chat files.                                                                                                                          |
 | `engine/quake2/bspc.patch`                                                        | Builds bspc with a compiler of today's, for WebAssembly.                                                                                                                                                                                                                                                                                  |
 | `engine/quake2/net_ein.c`, `engine/quake2/server_ein.c`, `engine/quake2/build.sh` | Quake II's network, its dedicated server's platform layer, and the build of the game, with its game code and two renderers, and the server.                                                                                                                                                                                               |
 | `engine/quake3/quake3_ein.c`                                                      | ioquake3's platform layer for the page: start-up, a frame a tick, keys, characters, the mouse, whether the console is up and the frame fullscreen, and the players' models to fetch ahead.                                                                                                                                                |
@@ -665,7 +684,8 @@ them, and **music** turns the music on and off.
 | `assets/quake3-ui.pk3`, `assets/quake3-game.pk3`                                  | ioquake3's own menus for Quake III Arena, which the demo and the whole game are played with, and its cgame and qagame, which the demo is played with, as QVMs.                                                                                                                                                                            |
 | `assets/openarena-ui.pk3`                                                         | OpenArena 0.8.8's menus, as a QVM, which OpenArena is played with.                                                                                                                                                                                                                                                                        |
 | `assets/quake-server.*`, `assets/quake2-server.*`, `assets/quake3-server.*`       | The built dedicated servers, which the quake-server service runs.                                                                                                                                                                                                                                                                         |
-| `assets/quake2-bots.pak`, `assets/bspc.js`, `assets/bspc.wasm`                    | The Quake II bots' files, which the server is given beside the game's paks, and the built bspc, which makes a map's areas for them.                                                                                                                                                                                                       |
+| `assets/quake2-bots.pak`, `assets/bspc.js`, `assets/bspc.wasm`                    | The Quake II bots' files, which the server is given beside the game's paks, and the built bspc, which makes a Quake or Quake II map's areas for them.                                                                                                                                                                                     |
+| `assets/quake-bots.pak`                                                           | The Quake bots' files, which the service unpacks into the server's `/bots`, apart from the game's, which Quake's shareware episode keeps to its own paks.                                                                                                                                                                                 |
 | `scripts/build-engine.sh`                                                         | Rebuilds the three engines into `assets/`.                                                                                                                                                                                                                                                                                                |
 | `test/smoke.mjs`                                                                  | Signs in with headless Chrome, plays a little, saves screenshots.                                                                                                                                                                                                                                                                         |
 | `deno.jsonc`                                                                      | Generated from `mod.json` by core's `deno task sync:modules`, for type-checking in a core checkout.                                                                                                                                                                                                                                       |
@@ -686,7 +706,11 @@ with `engine/resolution.patch`, `engine/scale.patch`, `engine/files.patch` and
 `snd_mix.c` and `net_dgrm.c` from WinQuake at the commit it pins, with
 `engine/connect.patch`, `engine/menu.patch`, `engine/controls.patch`,
 `engine/webgl.patch`, `engine/watervis.patch`, `engine/lerp.patch`,
-`engine/protocol.patch` and `engine/bsp2.patch` applied, and the `engine/` files added.
+`engine/protocol.patch`, `engine/bsp2.patch` and `engine/bots.patch` applied, and the `engine/` files added.
+`assets/quake-server.wasm` is Quake's dedicated server from the same source, with
+the bots in it (`engine/bots/`, built with `EIN_BOTS`) and ioquake3's botlib as
+Quake II's server has it, its names prefixed (`bot_`); `assets/quake-bots.pak` is
+`engine/botfiles/` with ioquake3's `code/game/chars.h`.
 The source of `assets/quake2.wasm` is Yamagi Quake II at the commit
 `engine/quake2/Containerfile` pins, its 8.70 release, with
 `engine/quake2/main.patch`, `engine/quake2/system.patch`,
@@ -749,8 +773,8 @@ Node 22 or later:
 GPL-2.0-or-later, as quakegeneric, Yamagi Quake II, ioquake3, bspc and id's source are:
 see `LICENSE`. Quake's, Quake II's and Quake III's source is © id Software and
 the quakegeneric, Yamagi Quake II and ioquake3 authors; their notices are in the
-source the builds fetch. The Quake II bots' files (`engine/quake2/botfiles/`)
-follow OpenArena's, GPL-2.0-or-later, © id Software and their authors. `assets/quake.js`, `assets/quake2.js`,
+source the builds fetch. The Quake and Quake II bots' files (`engine/botfiles/`,
+`engine/quake2/botfiles/`) follow OpenArena's, GPL-2.0-or-later, © id Software and their authors. `assets/quake.js`, `assets/quake2.js`,
 `assets/quake3.js` and the servers' `.js` are Emscripten's runtime, under the MIT
 licence. `assets/icon.svg` is the module's own drawing of Quake's Q, which is id
 Software's trademark. The module fetches, when asked, and does not ship the games: Quake's

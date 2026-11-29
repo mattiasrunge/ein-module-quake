@@ -1,12 +1,12 @@
 /**
  * Quake III's bspc for one map, in a worker of EiN's process of its own (`bspc.ts`): started with
  * bspc's glue as a URL it imports, its wasm and the map, it makes the map's areas (`-bsp2aas`), the
- * AAS file Quake II's bots work out their routes over, and answers them, or why it made none with
- * the last lines bspc printed. It imports nothing itself, so it runs as it is.
+ * AAS file Quake's and Quake II's bots work out their routes over, and answers them, or why it made
+ * none with the last lines bspc printed. It imports nothing itself, so it runs as it is.
  */
 
-/** Make the areas of the map `bsp` with bspc's glue at the URL `glue` and its `wasm`. */
-export type ToWorker = { glue: string; wasm: Uint8Array; bsp: Uint8Array };
+/** Make the areas of the map `bsp` with bspc's glue at the URL `glue` and its `wasm`, and its settings `cfg` when given. */
+export type ToWorker = { glue: string; wasm: Uint8Array; bsp: Uint8Array; cfg?: string };
 
 /** The map's areas, or why there are none. */
 export type FromWorker = { aas: Uint8Array } | { error: string };
@@ -28,7 +28,7 @@ const scope = globalThis as unknown as Scope;
 /** How many of the last lines bspc printed say why it failed. */
 const LINES_KEPT = 8;
 
-async function make({ glue, wasm, bsp }: ToWorker): Promise<FromWorker> {
+async function make({ glue, wasm, bsp, cfg }: ToWorker): Promise<FromWorker> {
   const { default: create } = await import(glue) as { default: (options: object) => Promise<Bspc> };
   const lines: string[] = [];
   const print = (line: string) => {
@@ -44,8 +44,9 @@ async function make({ glue, wasm, bsp }: ToWorker): Promise<FromWorker> {
   bspc.FS.mkdirTree('/maps');
   bspc.FS.mkdirTree('/aas');
   bspc.FS.writeFile('/maps/map.bsp', bsp);
+  if (cfg) bspc.FS.writeFile('/bspc.cfg', new TextEncoder().encode(cfg));
   try {
-    bspc.callMain(['-bsp2aas', '/maps/map.bsp', '-output', '/aas']);
+    bspc.callMain([...(cfg ? ['-cfg', '/bspc.cfg'] : []), '-bsp2aas', '/maps/map.bsp', '-output', '/aas']);
   } catch (error) {
     // bspc's Error exits; the areas say whether it got that far.
     print(String(error));

@@ -4,7 +4,8 @@
 # played by the page (engine/snd_ein.c); the music is the page's (engine/cd_ein.c); the network
 # is id's datagram driver over the page's (engine/net_ein.c). Beside it, the same engine as a
 # dedicated server without frame or sound (engine/server_ein.c), which the quake-server service
-# runs: assets/quake-server.js and assets/quake-server.wasm. The game draws with a WebGL 2 renderer
+# runs: assets/quake-server.js and assets/quake-server.wasm, with the bots that play on it and their
+# files in assets/quake-bots.pak. The game draws with a WebGL 2 renderer
 # of its own (engine/gl_*.c) or with Quake's software renderer, as the player chooses.
 #
 #   docker buildx build --file engine/Containerfile --output type=local,dest=assets engine
@@ -107,15 +108,39 @@ RUN git -C /src apply /src/protocol.patch
 COPY bsp2.patch /src/
 RUN git -C /src apply /src/bsp2.patch
 
+# The bots of a hosted deathmatch, in the dedicated server (EIN_BOTS: bots/): a bot is a client with
+# no connection, which the server begins on each map, moves by the command its bot makes each frame,
+# leaves out of what it sends, and gives a person's place when every place is taken; addbot and
+# removebot add one and take one out, from a player's console too, and the Multiplayer menu's Bots,
+# on a deathmatch EiN hosts, sends them.
+COPY bots.patch /src/
+RUN git -C /src apply /src/bots.patch
+
+# Quake III's bot library, botlib, from ioquake3 at the commit Quake III is built from
+# (engine/quake3/Containerfile), with Quake II's botlib.patch: its own code, Quake III's shared code it
+# is written against and its bots' characteristics (chars.h). GPL-2.0-or-later.
+ARG IOQ3_COMMIT=52088b9eae247d8e321c8dc1fb49a879652854f9
+RUN git init -q /ioq3 \
+  && git -C /ioq3 fetch -q --depth 1 https://github.com/ioquake/ioq3.git ${IOQ3_COMMIT} \
+  && git -C /ioq3 checkout -q FETCH_HEAD
+COPY quake2/botlib.patch /ioq3/
+RUN git -C /ioq3 apply /ioq3/botlib.patch \
+  && mkdir -p /src/ioq3/game \
+  && cp -r /ioq3/code/botlib /ioq3/code/qcommon /src/ioq3/ \
+  && cp /ioq3/code/game/chars.h /src/ioq3/game/
+COPY quake2/botlib_ein.c /src/ein/
+
 WORKDIR /src/source
 COPY quakegeneric_ein.c sys_ein.c snd_ein.c cd_ein.c net_ein.c server_ein.c watervis_ein.c build.sh ./
+COPY bots/ bots/
+COPY botfiles/ botfiles/
 COPY gl_ein.h gl_local.h gl_main.c gl_world.c gl_models.c gl_shaders.c gl_sky.c gl_null.c ./
 
 # The game and its dedicated server (build.sh). Two compilers at a time keep the build's memory small
 # beside a running EiN.
 ENV EMCC_CORES=2
 RUN sh build.sh \
-  && echo "quakegeneric ${QUAKEGENERIC_COMMIT} with resolution.patch, scale.patch, files.patch, long-strings.patch, connect.patch, menu.patch, controls.patch, centerview.patch, webgl.patch, watervis.patch, lerp.patch, protocol.patch and bsp2.patch, id Software's Quake ${QUAKE_COMMIT}'s WinQuake sound and datagram driver, modes up to 1920x1200, a WebGL 2 renderer beside the software one: the game and its dedicated server; emsdk 6.0.13" > /out/quake-build.txt
+  && echo "quakegeneric ${QUAKEGENERIC_COMMIT} with resolution.patch, scale.patch, files.patch, long-strings.patch, connect.patch, menu.patch, controls.patch, centerview.patch, webgl.patch, watervis.patch, lerp.patch, protocol.patch, bsp2.patch and bots.patch, id Software's Quake ${QUAKE_COMMIT}'s WinQuake sound and datagram driver, modes up to 1920x1200, a WebGL 2 renderer beside the software one: the game and its dedicated server with the bots, on ioquake3 ${IOQ3_COMMIT}'s botlib with botlib.patch; emsdk 6.0.13" > /out/quake-build.txt
 
 FROM scratch
 COPY --from=build /out/ /

@@ -7,7 +7,7 @@ index 88dfc68..283ab7c 100644
  	//if reachability has been calculated and an AAS file should be written
  	//or there is a forced data optimization
 +#ifdef EIN
-+	//the routes of a Quake II map are worked out each time it loads, from
++	//the routes of a Quake or Quake II map are worked out as it loads, from
 +	//its areas alone, and kept nowhere
 +	if ((int)LibVarGetValue("forcewrite"))
 +#else
@@ -273,8 +273,8 @@ index 9ca18f4..99c0988 100644
  	vec3_t boxmaxs[3] = {{0, 0, 0}, { 15,  15,  32}, { 15,  15,   8}};
  
 +#ifdef EIN
-+	//the box the routes were made for, which bspc writes into them: Quake
-+	//II's player is larger than Quake III's
++	//the box the routes were made for, which bspc writes into them: Quake's
++	//and Quake II's players are larger than Quake III's
 +	for (index = 0; index < aasworld.numbboxes; index++)
 +	{
 +		if (aasworld.bboxes[index].presencetype == presencetype)
