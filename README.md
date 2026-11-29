@@ -314,7 +314,7 @@ Playing together is in the game's page's header, beside the sound and full
 screen. **Start server** starts a server of the game that everyone here can play
 on: choose the map, deathmatch (everyone against everyone) or cooperative
 (together against the monsters), and how many may play, from 2 to 16, and for a
-Quake II deathmatch its CPU players (below). A Quake
+Quake II deathmatch its bots (below). A Quake
 III game is hosted as a deathmatch, its free for all; it has no cooperative
 game. While it
 runs, **Play** enters the game on it, for everyone here who has the game, and
@@ -349,8 +349,8 @@ bots. Bots are not players: a server only bots play on still stops when nobody
 has played on it for five minutes.
 
 A Quake II deathmatch has bots too, Quake III's, which play Quake II's weapons
-and items as its own bots play Quake III's. **Start server** turns on **CPU
-players**, at a **Skill** from **Easy** to **Nightmare**, and **Fill up to** as
+and items as its own bots play Quake III's. **Start server** turns on
+**Bots**, at a **Skill** from **Easy** to **Nightmare**, and **Fill up to** as
 many as you choose: bots take the places nobody has until that many play, you
 among them, and each gives up its place as someone joins. In the game, Escape >
 **Multiplayer** > **bots** adds one: the **bot**, by name or **any**, its

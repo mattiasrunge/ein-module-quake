@@ -58,7 +58,7 @@ const SPECS: Record<EngineName, ServerSpec> = {
     // The bots' files (engine/quake2/botfiles), which a deathmatch's bots are played with.
     extra: () => [{ name: 'ein-bots.pak', path: `${MODULE}/assets/quake2-bots.pak` }],
     bots: (info) => info.mode === 'deathmatch',
-    // The mode is the cvar that sets it: deathmatch or coop. The CPU players its host chose fill the
+    // The mode is the cvar that sets it: deathmatch or coop. The bots its host chose fill the
     // game up to as many (bot_minplayers) at their skill, 1 to 5 (bot_skill).
     modes: ['deathmatch', 'coop'],
     args: (info) => [
