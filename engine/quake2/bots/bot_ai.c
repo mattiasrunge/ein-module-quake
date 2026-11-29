@@ -14,13 +14,17 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 See the GNU General Public License for more details.
 
 */
-// bot_ai.c -- how a bot plays Quake II's deathmatch: Quake III's AI nodes
-// (ai_dmnet.c) and what they decide by (ai_dmq3.c), trimmed to a free for
-// all with Quake II's weapons. A bot seeks the items it wants most (its
-// long term goal) and those it passes by (nearby goals), fights the enemy
-// it sees, chases one it lost sight of while it feels strong, retreats
-// while it feels weak, and respawns when it dies. No teams, chat, camping,
-// rocket jumps or buttons to press.
+// bot_ai.c -- how a bot plays Quake II: Quake III's AI nodes (ai_dmnet.c)
+// and what they decide by (ai_dmq3.c), trimmed to a free for all and a
+// cooperative game with Quake II's weapons. A bot seeks the items it wants
+// most (its long term goal) and those it passes by (nearby goals), fights
+// the enemy it sees, chases one it lost sight of while it feels strong,
+// retreats while it feels weak, opens the doors on its way with their
+// buttons and triggers, and respawns when it dies. In a deathmatch its
+// enemies are the other players; in a cooperative game they are the
+// monsters, and it follows the nearest person rather than the items,
+// shoots past the players and leaves the level's exit to the people. No
+// teams, chat, camping or rocket jumps.
 
 #include "bot_local.h"
 
@@ -34,6 +38,7 @@ static int AINode_Battle_Fight(bot_state_t *bs);
 static int AINode_Battle_Chase(bot_state_t *bs);
 static int AINode_Battle_Retreat(bot_state_t *bs);
 static int AINode_Battle_NBG(bot_state_t *bs);
+static int AINode_Seek_ActivateEntity(bot_state_t *bs);
 
 static float
 BotFloat(bot_state_t *bs, int index)
@@ -211,6 +216,13 @@ BotAggression(bot_state_t *bs)
 	if (inv[INVENTORY_QUAD] || inv[INVENTORY_INVULNERABILITY])
 	{
 		return 70;
+	}
+
+	// the monsters are fought with whatever the bot has, while it is not
+	// nearly dead
+	if (coop->value)
+	{
+		return inv[INVENTORY_HEALTH] < 30 ? 0 : 60;
 	}
 
 	if (inv[ENEMY_HEIGHT] > 200)
@@ -513,11 +525,632 @@ BotRandomMove(bot_state_t *bs, bot_moveresult_t *moveresult)
 	VectorCopy(dir, moveresult->movedir);
 }
 
-// Around whatever blocks the bot: sideways, the other way when that fails.
+/*
+ * Buttons, doors and triggers, as Quake III's activate goals (ai_dmq3.c):
+ * a closed door on the bot's route that its own touch does not open, and
+ * what opens it, a button to press or shoot or a trigger to walk into,
+ * found by the map's targets, through trigger_relays and the trigger_keys
+ * of keys the bot holds. Meanwhile its routes go round the door.
+ */
+
+// The map's entity with the brush model `model`, or 0.
+static int
+BotBSPEntityOfModel(const char *model)
+{
+	char value[MAX_QPATH];
+	int ent;
+
+	for (ent = botlib->aas.AAS_NextBSPEntity(0); ent; ent = botlib->aas.AAS_NextBSPEntity(ent))
+	{
+		if (botlib->aas.AAS_ValueForBSPEpairKey(ent, "model", value, sizeof(value)) && !strcmp(value, model))
+		{
+			return ent;
+		}
+	}
+
+	return 0;
+}
+
+// The edict of the map's brush entity `bspent`, or none.
+static edict_t *
+BotEdictOfBSPEntity(int bspent)
+{
+	char model[MAX_QPATH];
+
+	if (!botlib->aas.AAS_ValueForBSPEpairKey(bspent, "model", model, sizeof(model)) || (model[0] != '*'))
+	{
+		return NULL;
+	}
+
+	return BotModelEdict(atoi(model + 1));
+}
+
+// The area with routes from `start` down to `depth` below it, nearest
+// first or, with `lowest`, lowest first; `point` where it is met.
+static int
+BotAreaBelow(vec3_t start, float depth, qboolean lowest, vec3_t point)
+{
+	int i, numareas, areas[10];
+	vec3_t end, points[10];
+
+	VectorCopy(start, end);
+	end[2] -= depth;
+	numareas = botlib->aas.AAS_TraceAreas(start, end, areas, points, 10);
+
+	for (i = 0; i < numareas; i++)
+	{
+		if (botlib->aas.AAS_AreaReachability(areas[lowest ? numareas - 1 - i : i]))
+		{
+			if (point)
+			{
+				VectorCopy(points[lowest ? numareas - 1 - i : i], point);
+			}
+
+			return areas[lowest ? numareas - 1 - i : i];
+		}
+	}
+
+	return 0;
+}
+
+// The goal of a button, func_button: pressed by walking into it, or shot
+// from where the bot sees it when it has health.
+static qboolean
+BotFuncButtonActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *activategoal)
+{
+	vec3_t size, start, angles, movedir, origin, goalorigin, bboxmins, bboxmaxs;
+	vec3_t extramins = {1, 1, 1}, extramaxs = {-1, -1, -1};
+	float lip, dist, health, angle;
+	edict_t *button;
+	trace_t tr;
+	int i, areanum;
+
+	activategoal->shoot = false;
+	VectorClear(activategoal->target);
+	button = BotEdictOfBSPEntity(bspent);
+
+	if (!button)
+	{
+		return false;
+	}
+
+	lip = 0;
+	botlib->aas.AAS_FloatForBSPEpairKey(bspent, "lip", &lip);
+	angle = 0;
+	botlib->aas.AAS_FloatForBSPEpairKey(bspent, "angle", &angle);
+	VectorSet(angles, 0, angle, 0);
+	G_SetMovedir(angles, movedir);
+	VectorSubtract(button->absmax, button->absmin, size);
+	VectorAdd(button->absmin, button->absmax, origin);
+	VectorScale(origin, 0.5, origin);
+	// how far in front of its middle it is touched
+	dist = 0.5 * (fabs(movedir[0]) * size[0] + fabs(movedir[1]) * size[1] + fabs(movedir[2]) * size[2]);
+	health = 0;
+	botlib->aas.AAS_FloatForBSPEpairKey(bspent, "health", &health);
+	botlib->aas.AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, bboxmins, bboxmaxs);
+
+	if (health)
+	{
+		VectorMA(origin, -dist, movedir, goalorigin);
+		VectorCopy(goalorigin, activategoal->target);
+		activategoal->shoot = true;
+		BotTrace(&tr, bs->eye, NULL, NULL, goalorigin, bs->entitynum, MASK_SHOT);
+
+		// seen from where the bot is: shot from there
+		if ((tr.fraction >= 1) || (tr.ent == button))
+		{
+			activategoal->goal.entitynum = button - g_edicts;
+			VectorCopy(bs->origin, activategoal->goal.origin);
+			activategoal->goal.areanum = bs->areanum;
+			VectorSet(activategoal->goal.mins, -8, -8, -8);
+			VectorSet(activategoal->goal.maxs, 8, 8, 8);
+			return true;
+		}
+
+		// else from in front of it
+		for (i = 0; i < 3; i++)
+		{
+			dist += fabs(movedir[i]) * fabs(movedir[i] < 0 ? bboxmaxs[i] : bboxmins[i]);
+		}
+
+		VectorMA(origin, -dist, movedir, goalorigin);
+		VectorCopy(goalorigin, start);
+		start[2] += 24;
+		areanum = BotAreaBelow(start, 512, true, activategoal->goal.origin);
+
+		if (!areanum)
+		{
+			return false;
+		}
+
+		activategoal->goal.areanum = areanum;
+		VectorSet(activategoal->goal.mins, 8, 8, 8);
+		VectorSet(activategoal->goal.maxs, -8, -8, -8);
+	}
+	else
+	{
+		for (i = 0; i < 3; i++)
+		{
+			dist += fabs(movedir[i]) * fabs(movedir[i] < 0 ? bboxmaxs[i] : bboxmins[i]);
+		}
+
+		VectorMA(origin, -dist, movedir, goalorigin);
+		VectorCopy(goalorigin, start);
+		start[2] += 24;
+		areanum = BotAreaBelow(start, 100, false, NULL);
+
+		if (!areanum)
+		{
+			return false;
+		}
+
+		VectorCopy(origin, activategoal->goal.origin);
+		activategoal->goal.areanum = areanum;
+		VectorSubtract(button->absmin, origin, activategoal->goal.mins);
+		VectorSubtract(button->absmax, origin, activategoal->goal.maxs);
+	}
+
+	for (i = 0; i < 3; i++)
+	{
+		if (movedir[i] < 0)
+		{
+			activategoal->goal.maxs[i] += fabs(movedir[i]) * fabs(extramaxs[i]);
+		}
+		else
+		{
+			activategoal->goal.mins[i] += fabs(movedir[i]) * fabs(extramins[i]);
+		}
+	}
+
+	activategoal->goal.entitynum = button - g_edicts;
+	return true;
+}
+
+// The goal of a door that opens when shot: shot from where the bot is.
+static qboolean
+BotFuncDoorActivateGoal(bot_state_t *bs, edict_t *door, bot_activategoal_t *activategoal)
+{
+	VectorAdd(door->absmin, door->absmax, activategoal->target);
+	VectorScale(activategoal->target, 0.5, activategoal->target);
+	activategoal->shoot = true;
+	activategoal->goal.entitynum = door - g_edicts;
+	VectorCopy(bs->origin, activategoal->goal.origin);
+	activategoal->goal.areanum = bs->areanum;
+	VectorSet(activategoal->goal.mins, -8, -8, -8);
+	VectorSet(activategoal->goal.maxs, 8, 8, 8);
+	return true;
+}
+
+// The goal of a trigger, trigger_multiple or trigger_once, a player sets
+// off by walking into it: none for one only monsters set off, one that
+// waits to be turned on or one used up.
+static qboolean
+BotTriggerMultipleActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *activategoal)
+{
+	vec3_t origin, start;
+	edict_t *trigger;
+	int areanum;
+
+	activategoal->shoot = false;
+	VectorClear(activategoal->target);
+	trigger = BotEdictOfBSPEntity(bspent);
+
+	if (!trigger || !trigger->inuse || !trigger->touch || (trigger->spawnflags & 2) ||
+		Bot_KeptOut(trigger, bs->ent))
+	{
+		return false;
+	}
+
+	VectorAdd(trigger->absmin, trigger->absmax, origin);
+	VectorScale(origin, 0.5, origin);
+	VectorCopy(origin, start);
+	start[2] += 24;
+	areanum = BotAreaBelow(start, 100 + (trigger->absmax[2] - trigger->absmin[2]) * 0.5, false, NULL);
+
+	if (!areanum)
+	{
+		return false;
+	}
+
+	VectorCopy(origin, activategoal->goal.origin);
+	activategoal->goal.areanum = areanum;
+	VectorSubtract(trigger->absmin, origin, activategoal->goal.mins);
+	VectorSubtract(trigger->absmax, origin, activategoal->goal.maxs);
+	activategoal->goal.entitynum = trigger - g_edicts;
+	return true;
+}
+
 static void
-BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult)
+BotEnableActivateGoalAreas(bot_activategoal_t *activategoal, qboolean enable)
+{
+	int i;
+
+	if (activategoal->areasdisabled == !enable)
+	{
+		return;
+	}
+
+	for (i = 0; i < activategoal->numareas; i++)
+	{
+		botlib->aas.AAS_EnableRoutingArea(activategoal->areas[i], enable);
+	}
+
+	activategoal->areasdisabled = !enable;
+}
+
+static qboolean
+BotPopFromActivateGoalStack(bot_state_t *bs)
+{
+	if (!bs->activatestack)
+	{
+		return false;
+	}
+
+	BotEnableActivateGoalAreas(bs->activatestack, true);
+	bs->activatestack->inuse = false;
+	bs->activatestack->justused_time = BotTime();
+	bs->activatestack = bs->activatestack->next;
+	return true;
+}
+
+static qboolean
+BotPushOntoActivateGoalStack(bot_state_t *bs, bot_activategoal_t *activategoal)
+{
+	float besttime;
+	int i, best;
+
+	best = -1;
+	besttime = BotTime() + 9999;
+
+	for (i = 0; i < MAX_ACTIVATESTACK; i++)
+	{
+		if (!bs->activategoalheap[i].inuse && (bs->activategoalheap[i].justused_time < besttime))
+		{
+			besttime = bs->activategoalheap[i].justused_time;
+			best = i;
+		}
+	}
+
+	if (best < 0)
+	{
+		return false;
+	}
+
+	bs->activategoalheap[best] = *activategoal;
+	bs->activategoalheap[best].inuse = true;
+	bs->activategoalheap[best].next = bs->activatestack;
+	bs->activatestack = &bs->activategoalheap[best];
+	return true;
+}
+
+static void
+BotClearActivateGoalStack(bot_state_t *bs)
+{
+	while (BotPopFromActivateGoalStack(bs))
+	{
+	}
+}
+
+// Whether the bot goes for `entitynum` already, or did in the last two
+// seconds.
+static qboolean
+BotIsGoingToActivateEntity(bot_state_t *bs, int entitynum)
+{
+	bot_activategoal_t *a;
+	int i;
+
+	for (a = bs->activatestack; a; a = a->next)
+	{
+		if ((a->time >= BotTime()) && (a->goal.entitynum == entitynum))
+		{
+			return true;
+		}
+	}
+
+	for (i = 0; i < MAX_ACTIVATESTACK; i++)
+	{
+		if (!bs->activategoalheap[i].inuse && (bs->activategoalheap[i].goal.entitynum == entitynum) &&
+			(bs->activategoalheap[i].justused_time > BotTime() - 2))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// Whether the bot holds the key a trigger_key, `bspent`, takes.
+static qboolean
+BotHoldsKey(bot_state_t *bs, int bspent)
+{
+	char classname[MAX_QPATH];
+	gitem_t *item;
+
+	if (!botlib->aas.AAS_ValueForBSPEpairKey(bspent, "item", classname, sizeof(classname)))
+	{
+		return false;
+	}
+
+	item = FindItemByClassname(classname);
+	return item && bs->ent->client->pers.inventory[ITEM_INDEX(item)];
+}
+
+// What opens the closed door `entitynum`, the edict of a brush model: its
+// goal in `activategoal`, and the map's entity of it, or 0 when nothing
+// does or the door opens as the bot comes, as most do.
+static int
+BotGetActivateGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activategoal)
+{
+	char target[128], classname[128], targetname[10][128];
+	int i, ent, cur_entities[10], spawnflags, areas[MAX_ACTIVATEAREAS * 2], numareas, t;
+	aas_areainfo_t areainfo;
+	float health;
+	edict_t *door;
+
+	memset(activategoal, 0, sizeof(*activategoal));
+	door = (entitynum > 0) && (entitynum < globals.num_edicts) ? &g_edicts[entitynum] : NULL;
+
+	if (!door || !door->inuse || !door->model || (door->model[0] != '*'))
+	{
+		return 0;
+	}
+
+	ent = BotBSPEntityOfModel(door->model);
+
+	if (!ent || !botlib->aas.AAS_ValueForBSPEpairKey(ent, "classname", classname, sizeof(classname)))
+	{
+		return 0;
+	}
+
+	if (!strcmp(classname, "func_door"))
+	{
+		health = 0;
+		botlib->aas.AAS_FloatForBSPEpairKey(ent, "health", &health);
+
+		// one that has health opens when shot
+		if (health)
+		{
+			BotFuncDoorActivateGoal(bs, door, activategoal);
+			return ent;
+		}
+
+		spawnflags = 0;
+		botlib->aas.AAS_IntForBSPEpairKey(ent, "spawnflags", &spawnflags);
+
+		// one that starts open comes back by itself (DOOR_START_OPEN),
+		// and one that is open or opening is let be
+		if ((spawnflags & 1) || !VectorCompare(door->s.origin, door->moveinfo.start_origin))
+		{
+			return 0;
+		}
+
+		// the door's areas, those with routes first
+		numareas = botlib->aas.AAS_BBoxAreas(door->absmin, door->absmax, areas, MAX_ACTIVATEAREAS * 2);
+
+		for (t = 0; t < 2; t++)
+		{
+			for (i = 0; (i < numareas) && (activategoal->numareas < MAX_ACTIVATEAREAS); i++)
+			{
+				if (!botlib->aas.AAS_AreaReachability(areas[i]) != (t == 1))
+				{
+					continue;
+				}
+
+				botlib->aas.AAS_AreaInfo(areas[i], &areainfo);
+
+				if (areainfo.contents & AREACONTENTS_MOVER)
+				{
+					activategoal->areas[activategoal->numareas++] = areas[i];
+				}
+			}
+		}
+	}
+
+	// blocked by or standing on a button, which is pressed already
+	if (!strcmp(classname, "func_button"))
+	{
+		return 0;
+	}
+
+	// what targets it, through relays
+	if (!botlib->aas.AAS_ValueForBSPEpairKey(ent, "targetname", targetname[0], sizeof(targetname[0])))
+	{
+		return 0;
+	}
+
+	cur_entities[0] = botlib->aas.AAS_NextBSPEntity(0);
+
+	for (i = 0; (i >= 0) && (i < 10);)
+	{
+		for (ent = cur_entities[i]; ent; ent = botlib->aas.AAS_NextBSPEntity(ent))
+		{
+			if (botlib->aas.AAS_ValueForBSPEpairKey(ent, "target", target, sizeof(target)) && !strcmp(targetname[i], target))
+			{
+				cur_entities[i] = botlib->aas.AAS_NextBSPEntity(ent);
+				break;
+			}
+		}
+
+		if (!ent)
+		{
+			i--;
+			continue;
+		}
+
+		if (!botlib->aas.AAS_ValueForBSPEpairKey(ent, "classname", classname, sizeof(classname)))
+		{
+			continue;
+		}
+
+		if (!strcmp(classname, "func_button") || !strcmp(classname, "trigger_multiple") || !strcmp(classname, "trigger_once"))
+		{
+			if (!strcmp(classname, "func_button"))
+			{
+				health = 0;
+				botlib->aas.AAS_FloatForBSPEpairKey(ent, "health", &health);
+
+				// a button something else presses
+				if (!health && botlib->aas.AAS_ValueForBSPEpairKey(ent, "targetname", target, sizeof(target)))
+				{
+					continue;
+				}
+
+				if (!BotFuncButtonActivateGoal(bs, ent, activategoal))
+				{
+					continue;
+				}
+			}
+			else if (!BotTriggerMultipleActivateGoal(bs, ent, activategoal))
+			{
+				continue;
+			}
+
+			// one the bot has tried a while already
+			if (bs->activatestack && bs->activatestack->inuse &&
+				(bs->activatestack->goal.entitynum == activategoal->goal.entitynum) &&
+				(bs->activatestack->time > BotTime()) && (bs->activatestack->start_time < BotTime() - 2))
+			{
+				continue;
+			}
+
+			if (botlib->aas.AAS_AreaReachability(bs->areanum))
+			{
+				// round the door meanwhile
+				BotEnableActivateGoalAreas(activategoal, false);
+				t = botlib->aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, activategoal->goal.areanum, bs->tfl);
+
+				if (!t)
+				{
+					continue;
+				}
+
+				activategoal->time = BotTime() + t * 0.01 + 5;
+			}
+
+			return ent;
+		}
+
+		// passed through by a relay, or a key's lock once the bot has the key
+		if ((!strcmp(classname, "trigger_relay") || (!strcmp(classname, "trigger_key") && BotHoldsKey(bs, ent))) &&
+			(i < 9) && botlib->aas.AAS_ValueForBSPEpairKey(ent, "targetname", targetname[i + 1], sizeof(targetname[0])))
+		{
+			i++;
+			cur_entities[i] = botlib->aas.AAS_NextBSPEntity(0);
+		}
+	}
+
+	return 0;
+}
+
+static qboolean
+BotGoForActivateGoal(bot_state_t *bs, bot_activategoal_t *activategoal)
+{
+	activategoal->inuse = true;
+
+	if (!activategoal->time)
+	{
+		activategoal->time = BotTime() + 10;
+	}
+
+	activategoal->start_time = BotTime();
+	VectorCopy(g_edicts[activategoal->goal.entitynum].s.origin, activategoal->origin);
+
+	if (!BotPushOntoActivateGoalStack(bs, activategoal))
+	{
+		BotEnableActivateGoalAreas(activategoal, true);
+		return false;
+	}
+
+	bs->ainode = AINode_Seek_ActivateEntity;
+	return true;
+}
+
+// Whether the route to `goal` runs into a closed door the bot opens first:
+// it goes for what opens it then. Looked at when the goal changes, and
+// every few seconds.
+static qboolean
+BotAIPredictObstacles(bot_state_t *bs, bot_goal_t *goal)
+{
+	bot_activategoal_t activategoal;
+	aas_predictroute_t route;
+	int modelnum;
+	edict_t *mover;
+
+	if ((bs->predictobstacles_goalareanum == goal->areanum) && (bs->predictobstacles_time > BotTime() - 6))
+	{
+		return false;
+	}
+
+	bs->predictobstacles_goalareanum = goal->areanum;
+	bs->predictobstacles_time = BotTime();
+
+	// at most 100 areas or a second ahead
+	botlib->aas.AAS_PredictRoute(&route, bs->areanum, bs->origin, goal->areanum, bs->tfl, 100, 1000,
+			RSE_USETRAVELTYPE | RSE_ENTERCONTENTS, AREACONTENTS_MOVER, TFL_BRIDGE, 0);
+
+	if (!(route.stopevent & RSE_ENTERCONTENTS) || !(route.endcontents & AREACONTENTS_MOVER))
+	{
+		return false;
+	}
+
+	modelnum = (route.endcontents & AREACONTENTS_MODELNUM) >> AREACONTENTS_MODELNUMSHIFT;
+	mover = modelnum ? BotModelEdict(modelnum) : NULL;
+
+	if (!mover)
+	{
+		return false;
+	}
+
+	if (!BotGetActivateGoal(bs, mover - g_edicts, &activategoal))
+	{
+		BotEnableActivateGoalAreas(&activategoal, true);
+		return false;
+	}
+
+	if (bs->activatestack && !bs->activatestack->inuse)
+	{
+		bs->activatestack = NULL;
+	}
+
+	if (BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum))
+	{
+		BotEnableActivateGoalAreas(&activategoal, true);
+		return false;
+	}
+
+	return BotGoForActivateGoal(bs, &activategoal);
+}
+
+// The weapon a button or door is shot with: the blaster, which never runs
+// out, or any other with ammunition.
+static int
+BotSelectActivateWeapon(bot_state_t *bs)
+{
+	if (bs->inventory[INVENTORY_BLASTER] > 0)
+	{
+		return WEAPONINDEX_BLASTER;
+	}
+
+	if ((bs->inventory[INVENTORY_MACHINEGUN] > 0) && (bs->inventory[INVENTORY_BULLETS] > 0))
+	{
+		return WEAPONINDEX_MACHINEGUN;
+	}
+
+	if ((bs->inventory[INVENTORY_SHOTGUN] > 0) && (bs->inventory[INVENTORY_SHELLS] > 0))
+	{
+		return WEAPONINDEX_SHOTGUN;
+	}
+
+	return bs->weaponnum;
+}
+
+// Around whatever blocks the bot: a closed door opened with what opens it,
+// when the bot is to, or sideways, the other way when that fails.
+static void
+BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, qboolean activate)
 {
 	vec3_t hordir, sideward, angles, up = {0, 0, 1};
+	bot_activategoal_t activategoal;
 
 	if (!moveresult->blocked)
 	{
@@ -529,6 +1162,32 @@ BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult)
 	{
 		BotRandomMove(bs, moveresult);
 		return;
+	}
+
+	if (activate)
+	{
+		if (BotGetActivateGoal(bs, moveresult->blockentity, &activategoal))
+		{
+			if (bs->activatestack && !bs->activatestack->inuse)
+			{
+				bs->activatestack = NULL;
+			}
+
+			if (!BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum))
+			{
+				BotGoForActivateGoal(bs, &activategoal);
+			}
+
+			// still in the way when on top of it, or off the routes
+			if (!(moveresult->flags & MOVERESULT_ONTOPOFOBSTACLE) && botlib->aas.AAS_AreaReachability(bs->areanum))
+			{
+				return;
+			}
+		}
+		else
+		{
+			BotEnableActivateGoalAreas(&activategoal, true);
+		}
 	}
 
 	VectorSet(hordir, moveresult->movedir[0], moveresult->movedir[1], 0);
@@ -883,16 +1542,57 @@ BotEntityVisible(int viewer, vec3_t eye, vec3_t viewangles, float fov, int ent)
 	return bestvis;
 }
 
-// The enemy to fight: a player the bot sees, nearer than its current one,
-// whom it does not leave alone when it would rather not fight and is not
-// seen.
+// Whether the bot fights the entity `entnum`: another player in a
+// deathmatch, a monster in a cooperative game but the insane marines and
+// the commander's body, which fight nobody.
+static qboolean
+BotIsEnemy(bot_state_t *bs, int entnum)
+{
+	edict_t *other;
+
+	other = &g_edicts[entnum];
+
+	if ((entnum == bs->entitynum) || !other->inuse || (other->flags & FL_NOTARGET) ||
+		(other->svflags & SVF_NOCLIENT) || BotEntityDead(entnum))
+	{
+		return false;
+	}
+
+	if (!coop->value)
+	{
+		return other->client != NULL;
+	}
+
+	return (other->svflags & SVF_MONSTER) && other->takedamage && other->classname &&
+		strcmp(other->classname, "misc_insane") && strcmp(other->classname, "monster_commander_body");
+}
+
+// Whether `other` has seen the bot: a player looks its way, a monster is
+// after it.
+static qboolean
+BotSeenBy(bot_state_t *bs, edict_t *other, aas_entityinfo_t *entinfo)
+{
+	vec3_t dir, angles;
+
+	if (!other->client)
+	{
+		return other->enemy == bs->ent;
+	}
+
+	VectorSubtract(bs->origin, entinfo->origin, dir);
+	vectoangles(dir, angles);
+	return InFieldOfVision(other->client->v_angle, 90, angles);
+}
+
+// The enemy to fight: one the bot sees, nearer than its current one, whom
+// it does not leave alone when it would rather not fight and is not seen.
 static int
 BotFindEnemy(bot_state_t *bs, int curenemy)
 {
 	float alertness, squaredist, cursquaredist, f, vis;
 	aas_entityinfo_t entinfo, curenemyinfo;
-	vec3_t dir, angles;
-	int i, healthdecrease;
+	vec3_t dir;
+	int i, first, last, healthdecrease;
 	edict_t *other;
 
 	alertness = BotFloat(bs, CHARACTERISTIC_ALERTNESS);
@@ -907,12 +1607,15 @@ BotFindEnemy(bot_state_t *bs, int curenemy)
 		cursquaredist = DotProduct(dir, dir);
 	}
 
-	for (i = 1; i <= game.maxclients; i++)
+	// the players, or the entities after them
+	first = coop->value ? game.maxclients + 1 : 1;
+	last = coop->value ? globals.num_edicts - 1 : game.maxclients;
+
+	for (i = first; i <= last; i++)
 	{
 		other = &g_edicts[i];
 
-		if ((i == bs->entitynum) || (i == curenemy) || !other->inuse || !other->client ||
-			(other->flags & FL_NOTARGET) || (other->svflags & SVF_NOCLIENT) || BotEntityDead(i))
+		if ((i == curenemy) || !BotIsEnemy(bs, i))
 		{
 			continue;
 		}
@@ -958,10 +1661,7 @@ BotFindEnemy(bot_state_t *bs, int curenemy)
 		// that would rather not fight
 		if ((curenemy < 0) && (squaredist > Square(100)) && !healthdecrease)
 		{
-			VectorSubtract(bs->origin, entinfo.origin, dir);
-			vectoangles(dir, angles);
-
-			if (!InFieldOfVision(other->client->v_angle, 90, angles))
+			if (!BotSeenBy(bs, other, &entinfo))
 			{
 				BotUpdateBattleInventory(bs, i);
 
@@ -1247,9 +1947,48 @@ BotAimAtEnemy(bot_state_t *bs)
 	bs->ideal_viewangles[YAW] = anglemod(bs->ideal_viewangles[YAW] + 6 * wi.hspread * crandom() * (1 - aim_accuracy));
 }
 
+// Whether the shot `tr` of the weapon `wi` hits a player first, in a
+// cooperative game, or explodes beside one.
+static qboolean
+BotHitsFriend(bot_state_t *bs, trace_t *tr, weaponinfo_t *wi)
+{
+	edict_t *other;
+	vec3_t dir;
+	int i;
+
+	if (tr->ent && tr->ent->client && (tr->ent != bs->ent))
+	{
+		return true;
+	}
+
+	if (!(wi->proj.damagetype & DAMAGETYPE_RADIAL))
+	{
+		return false;
+	}
+
+	for (i = 1; i <= game.maxclients; i++)
+	{
+		other = &g_edicts[i];
+
+		if ((other == bs->ent) || !other->inuse || !other->client || (other->health <= 0))
+		{
+			continue;
+		}
+
+		VectorSubtract(other->s.origin, tr->endpos, dir);
+
+		if (VectorLength(dir) < wi->proj.radius + 32)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 // Fires when the enemy is in the bot's sights, once it has seen it for its
-// reaction time, as often as its character throttles fire, and not with an
-// explosive at a wall in its face.
+// reaction time, as often as its character throttles fire, not with an
+// explosive at a wall in its face, nor at a friend in a cooperative game.
 static void
 BotCheckAttack(bot_state_t *bs)
 {
@@ -1319,6 +2058,11 @@ BotCheckAttack(bot_state_t *bs)
 	VectorMA(start, -12, forward, start);
 	BotTrace(&tr, start, mins, maxs, end, bs->entitynum, MASK_SHOT);
 
+	if (coop->value && BotHitsFriend(bs, &tr, &wi))
+	{
+		return;
+	}
+
 	// an explosion that would hurt the bot more than the enemy
 	if ((tr.ent != &g_edicts[bs->enemy]) && (wi.proj.damagetype & DAMAGETYPE_RADIAL) && (tr.fraction * 1000 < wi.proj.radius))
 	{
@@ -1332,6 +2076,144 @@ BotCheckAttack(bot_state_t *bs)
 
 	botlib->ea.EA_Attack(bs->client);
 	bs->flags ^= BFL_ATTACKED;
+}
+
+/*
+ * Following, in a cooperative game: the bot keeps near the person nearest
+ * it, goes to them when they are off or out of sight, and waits beside
+ * them looking where they look, picking up what lies near.
+ */
+
+// How near its leader a bot stops, and how far off it goes to them again.
+#define LEADER_NEAR 128
+#define LEADER_FAR 256
+
+// Whether the client `entnum` is a person who plays: alive and in the game.
+static qboolean
+BotPersonPlays(int entnum)
+{
+	edict_t *ent;
+
+	ent = &g_edicts[entnum];
+	return ent->inuse && ent->client && !BotIsBot(ent) && !ent->client->resp.spectator &&
+		(ent->health > 0) && !(ent->svflags & SVF_NOCLIENT);
+}
+
+// The person the bot follows: the one it follows while they play, else
+// the nearest who does, or -1.
+static int
+BotFindLeader(bot_state_t *bs)
+{
+	float dist, bestdist;
+	int i, best;
+	vec3_t dir;
+
+	if ((bs->leader > 0) && (bs->leader != bs->entitynum) && BotPersonPlays(bs->leader))
+	{
+		return bs->leader;
+	}
+
+	best = -1;
+	bestdist = 0;
+
+	for (i = 1; i <= game.maxclients; i++)
+	{
+		if ((i == bs->entitynum) || !BotPersonPlays(i))
+		{
+			continue;
+		}
+
+		VectorSubtract(g_edicts[i].s.origin, bs->origin, dir);
+		dist = VectorLength(dir);
+
+		if ((best < 0) || (dist < bestdist))
+		{
+			best = i;
+			bestdist = dist;
+		}
+	}
+
+	bs->leaderareanum = 0;
+	bs->following = true;
+	return best;
+}
+
+// The goal of going to the leader: where they are, or where they were
+// last on a route, as in the air; false with no leader, or none the bot
+// found a route to a moment ago.
+static qboolean
+BotLeaderGoal(bot_state_t *bs, bot_goal_t *goal)
+{
+	edict_t *leader;
+	int areanum;
+
+	if (!coop->value)
+	{
+		return false;
+	}
+
+	bs->leader = BotFindLeader(bs);
+
+	if ((bs->leader < 0) || (bs->leaderlost_time > BotTime()))
+	{
+		return false;
+	}
+
+	leader = &g_edicts[bs->leader];
+	areanum = BotPointAreaNum(leader->s.origin);
+
+	if (areanum && botlib->aas.AAS_AreaReachability(areanum))
+	{
+		bs->leaderareanum = areanum;
+		VectorCopy(leader->s.origin, bs->leaderorigin);
+	}
+
+	if (!bs->leaderareanum)
+	{
+		return false;
+	}
+
+	memset(goal, 0, sizeof(*goal));
+	goal->entitynum = bs->leader;
+	goal->areanum = bs->leaderareanum;
+	VectorCopy(bs->leaderorigin, goal->origin);
+	VectorSet(goal->mins, -8, -8, -8);
+	VectorSet(goal->maxs, 8, 8, 8);
+	return true;
+}
+
+// Whether the bot is near the leader, who it sees: it stops when it comes
+// that near, and goes again when they are further off.
+static qboolean
+BotNearLeader(bot_state_t *bs)
+{
+	vec3_t dir;
+	float dist;
+
+	VectorSubtract(g_edicts[bs->leader].s.origin, bs->origin, dir);
+	dist = VectorLength(dir);
+	bs->following = (dist > (bs->following ? LEADER_NEAR : LEADER_FAR)) ||
+		!BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->leader);
+	return !bs->following;
+}
+
+// Beside the leader: the bot looks where they look, and about now and then.
+static void
+BotStandBy(bot_state_t *bs)
+{
+	vec3_t target, dir;
+
+	if (random() < bs->thinktime * 0.2)
+	{
+		BotRoamGoal(bs, target);
+		VectorSubtract(target, bs->origin, dir);
+		vectoangles(dir, bs->ideal_viewangles);
+		bs->ideal_viewangles[PITCH] *= 0.5;
+	}
+	else if (random() < bs->thinktime)
+	{
+		VectorSet(bs->ideal_viewangles, 0, g_edicts[bs->leader].client->v_angle[YAW], 0);
+	}
 }
 
 /*
@@ -1492,12 +2374,17 @@ AINode_Seek_NBG(bot_state_t *bs)
 		return false;
 	}
 
+	if (BotAIPredictObstacles(bs, &goal))
+	{
+		return false;
+	}
+
 	if (!BotGoForGoal(bs, &goal, &moveresult))
 	{
 		bs->nbg_time = 0;
 	}
 
-	BotAIBlocked(bs, &moveresult);
+	BotAIBlocked(bs, &moveresult, true);
 
 	if (!botlib->ai.BotGetSecondGoal(bs->gs, &goal))
 	{
@@ -1528,6 +2415,8 @@ AINode_Seek_LTG(bot_state_t *bs)
 {
 	bot_goal_t goal;
 	bot_moveresult_t moveresult;
+	qboolean following;
+	float range;
 
 	if (BotLeftNode(bs))
 	{
@@ -1552,32 +2441,219 @@ AINode_Seek_LTG(bot_state_t *bs)
 		return false;
 	}
 
-	if (!BotLongTermGoal(bs, bs->tfl, &goal))
+	// the person it follows, or else the items it wants
+	following = BotLeaderGoal(bs, &goal);
+
+	if (!following && !BotLongTermGoal(bs, bs->tfl, &goal))
 	{
 		return true;
 	}
 
-	// what lies near the way
+	// what lies near the way, or near where it waits
 	if (bs->check_time < BotTime())
 	{
 		bs->check_time = BotTime() + 0.5;
+		range = following && !bs->following ? 300 : 150;
 
-		if (BotNearbyGoal(bs, bs->tfl, &goal, 150))
+		if (BotNearbyGoal(bs, bs->tfl, &goal, range))
 		{
 			botlib->ai.BotResetLastAvoidReach(bs->ms);
-			bs->nbg_time = BotTime() + 4 + 150 * 0.01;
+			bs->nbg_time = BotTime() + 4 + range * 0.01;
 			AIEnter_Seek_NBG(bs);
 			return false;
 		}
 	}
 
+	if (following && BotNearLeader(bs))
+	{
+		BotStandBy(bs);
+		return true;
+	}
+
+	if (BotAIPredictObstacles(bs, &goal))
+	{
+		return false;
+	}
+
 	if (!BotGoForGoal(bs, &goal, &moveresult))
 	{
+		// no route to the leader: the items a while
+		if (following)
+		{
+			bs->leaderlost_time = BotTime() + 3;
+		}
+
 		bs->ltg_time = 0;
 	}
 
-	BotAIBlocked(bs, &moveresult);
+	BotAIBlocked(bs, &moveresult, true);
 	BotMovementView(bs, &moveresult, &goal);
+	return true;
+}
+
+// Presses or shoots what opens a door on the bot's way, then goes on.
+static int
+AINode_Seek_ActivateEntity(bot_state_t *bs)
+{
+	bot_activategoal_t *activate;
+	bot_moveresult_t moveresult;
+	vec3_t target, dir, ideal_viewangles;
+	qboolean targetvisible;
+	trace_t tr;
+
+	if (BotLeftNode(bs))
+	{
+		BotClearActivateGoalStack(bs);
+		return false;
+	}
+
+	bs->enemy = -1;
+	activate = bs->activatestack;
+
+	if (!activate)
+	{
+		AIEnter_Seek_NBG(bs);
+		return false;
+	}
+
+	targetvisible = false;
+	memset(&moveresult, 0, sizeof(moveresult));
+
+	if (activate->shoot)
+	{
+		BotTrace(&tr, bs->eye, NULL, NULL, activate->target, bs->entitynum, MASK_SHOT);
+
+		if ((tr.fraction >= 1) || (tr.ent == &g_edicts[activate->goal.entitynum]))
+		{
+			targetvisible = true;
+
+			if (BotHeldWeapon(bs) == activate->weapon)
+			{
+				VectorSubtract(activate->target, bs->eye, dir);
+				vectoangles(dir, ideal_viewangles);
+
+				if (InFieldOfVision(bs->viewangles, 20, ideal_viewangles))
+				{
+					botlib->ea.EA_Attack(bs->client);
+				}
+			}
+		}
+	}
+
+	if (targetvisible)
+	{
+		// the thing shot at moved: it was hit
+		if (!VectorCompare(activate->origin, g_edicts[activate->goal.entitynum].s.origin))
+		{
+			activate->time = 0;
+		}
+	}
+	else if (!activate->shoot && botlib->ai.BotTouchingGoal(bs->origin, &activate->goal))
+	{
+		activate->time = 0;
+	}
+
+	// done, or taking too long: on to the next on the stack, or back
+	if (activate->time < BotTime())
+	{
+		BotPopFromActivateGoalStack(bs);
+
+		if (bs->activatestack)
+		{
+			bs->activatestack->time = BotTime() + 10;
+			return false;
+		}
+
+		AIEnter_Seek_NBG(bs);
+		return false;
+	}
+
+	if (!targetvisible)
+	{
+		if (BotAIPredictObstacles(bs, &activate->goal))
+		{
+			return false;
+		}
+
+		BotSetupForMovement(bs);
+		botlib->ai.BotMoveToGoal(&moveresult, bs->ms, &activate->goal, bs->tfl);
+
+		if (moveresult.failure)
+		{
+			botlib->ai.BotResetAvoidReach(bs->ms);
+			activate->time = 0;
+		}
+
+		BotAIBlocked(bs, &moveresult, true);
+	}
+
+	if (activate->shoot)
+	{
+		if (!(moveresult.flags & MOVERESULT_MOVEMENTVIEW))
+		{
+			VectorSubtract(activate->target, bs->eye, dir);
+			vectoangles(dir, moveresult.ideal_viewangles);
+			moveresult.flags |= MOVERESULT_MOVEMENTVIEW;
+		}
+
+		if (!(moveresult.flags & MOVERESULT_MOVEMENTWEAPON))
+		{
+			moveresult.flags |= MOVERESULT_MOVEMENTWEAPON;
+			activate->weapon = BotSelectActivateWeapon(bs);
+			moveresult.weapon = activate->weapon;
+		}
+	}
+
+	if (moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET | MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW))
+	{
+		VectorCopy(moveresult.ideal_viewangles, bs->ideal_viewangles);
+	}
+	else if (moveresult.flags & MOVERESULT_WAITING)
+	{
+		if (random() < bs->thinktime * 0.8)
+		{
+			BotRoamGoal(bs, target);
+			VectorSubtract(target, bs->origin, dir);
+			vectoangles(dir, bs->ideal_viewangles);
+			bs->ideal_viewangles[2] *= 0.5;
+		}
+	}
+	else if (!(bs->flags & BFL_IDEALVIEWSET))
+	{
+		if (botlib->ai.BotMovementViewTarget(bs->ms, &activate->goal, bs->tfl, 300, target))
+		{
+			VectorSubtract(target, bs->origin, dir);
+			vectoangles(dir, bs->ideal_viewangles);
+		}
+		else
+		{
+			vectoangles(moveresult.movedir, bs->ideal_viewangles);
+		}
+
+		bs->ideal_viewangles[2] *= 0.5;
+	}
+
+	if (moveresult.flags & MOVERESULT_MOVEMENTWEAPON)
+	{
+		bs->weaponnum = moveresult.weapon;
+	}
+
+	if (BotFindEnemy(bs, -1))
+	{
+		if (BotWantsToRetreat(bs))
+		{
+			AIEnter_Battle_NBG(bs);
+		}
+		else
+		{
+			botlib->ai.BotResetLastAvoidReach(bs->ms);
+			botlib->ai.BotEmptyGoalStack(bs->gs);
+			AIEnter_Battle_Fight(bs, false);
+		}
+
+		BotClearActivateGoalStack(bs);
+	}
+
 	return true;
 }
 
@@ -1659,7 +2735,7 @@ AINode_Battle_Fight(bot_state_t *bs)
 		bs->ltg_time = 0;
 	}
 
-	BotAIBlocked(bs, &moveresult);
+	BotAIBlocked(bs, &moveresult, false);
 	BotAimAtEnemy(bs);
 	BotCheckAttack(bs);
 
@@ -1745,7 +2821,7 @@ AINode_Battle_Chase(bot_state_t *bs)
 		bs->ltg_time = 0;
 	}
 
-	BotAIBlocked(bs, &moveresult);
+	BotAIBlocked(bs, &moveresult, false);
 
 	if ((bs->chase_time > BotTime() - 2) && !(moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET | MOVERESULT_MOVEMENTVIEW | MOVERESULT_SWIMVIEW)))
 	{
@@ -1868,7 +2944,7 @@ AINode_Battle_Retreat(bot_state_t *bs)
 		bs->ltg_time = 0;
 	}
 
-	BotAIBlocked(bs, &moveresult);
+	BotAIBlocked(bs, &moveresult, false);
 	BotChooseWeapon(bs);
 	BotBattleView(bs, &moveresult, &goal);
 	BotCheckAttack(bs);
@@ -1927,7 +3003,7 @@ AINode_Battle_NBG(bot_state_t *bs)
 		bs->nbg_time = 0;
 	}
 
-	BotAIBlocked(bs, &moveresult);
+	BotAIBlocked(bs, &moveresult, false);
 	BotUpdateBattleInventory(bs, bs->enemy);
 	BotChooseWeapon(bs);
 	BotBattleView(bs, &moveresult, &goal);
@@ -2027,6 +3103,14 @@ BotResetState(bot_state_t *bs)
 	bs->notblocked_time = BotTime();
 	bs->respawn_wait = false;
 	VectorClear(bs->viewanglespeed);
+	bs->leader = -1;
+	bs->leaderareanum = 0;
+	bs->following = true;
+	bs->leaderlost_time = 0;
+	memset(bs->activategoalheap, 0, sizeof(bs->activategoalheap));
+	bs->activatestack = NULL;
+	bs->predictobstacles_goalareanum = 0;
+	bs->predictobstacles_time = 0;
 
 	if (bs->ms)
 	{
@@ -2047,7 +3131,7 @@ BotResetState(bot_state_t *bs)
 }
 
 void
-BotDeathmatchAI(bot_state_t *bs, float thinktime)
+BotAI(bot_state_t *bs, float thinktime)
 {
 	pmove_state_t *pm;
 	int i;

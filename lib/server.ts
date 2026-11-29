@@ -3,15 +3,16 @@
  * engine's dedicated server (`engine/server_ein.c`, `engine/quake2/server_ein.c`,
  * `engine/quake3/server_ein.c`), which the games module runs in a worker of its own
  * (`startWasmServer`), so a slow frame never holds up EiN, with the game's paks and files in its game
- * folder. A Quake II deathmatch has bots too: their files, and the map's areas (`bspc.ts`), which
- * they work out their routes over.
+ * folder. A Quake II game has bots too, a deathmatch's or a cooperative game's: their files, and
+ * the maps' areas (`bspc.ts`), which they work out their routes over, the hosted map's as it starts
+ * and those of the maps its levels' exits lead to as it runs.
  */
 import type { Command } from '@ein/client';
 import type { ServerInfo } from '@games/api';
 import type { HostedGame, ServerEngine, ServerIo } from '@games/host';
 import { startWasmServer } from '@games/wasm-server';
 import type { EngineName } from './api.ts';
-import { mapAreas } from './bspc.ts';
+import { mapAreas, supplyAreas } from './bspc.ts';
 import { gameFiles } from './catalog.ts';
 import { gamedirOf, GAMES } from './games.ts';
 import { openReader, packPak, PAK_HEADER_SIZE, pakDirectory, pakEntries, readWhole } from './paks.ts';
@@ -33,7 +34,7 @@ type ServerSpec = {
   reads?: RegExp;
   /** Paks of the module's own the game is played with as well, by the name they load under and their path in EiN's tree. */
   extra?(info: ServerInfo): { name: string; path: string }[];
-  /** Whether its bots play the game `info` hosts, on the map's areas (`maps/<map>.aas`), made the first time it is hosted. */
+  /** Whether its bots play the game `info` hosts, on the maps' areas (`maps/<map>.aas`), made the first time each is played. */
   bots?(info: ServerInfo): boolean;
   modes: string[];
   args(info: ServerInfo): string[];
@@ -63,9 +64,9 @@ const SPECS: Record<EngineName, ServerSpec> = {
     build: 'quake2-server',
     // Quake II's server reads its maps and its configuration; models, sounds and pictures it names only.
     unread: /\.(wav|pcx|wal|md2|sp2|cin|tga|jpg|png|ogg|mp3|dm2)$/,
-    // The bots' files (engine/quake2/botfiles), which a deathmatch's bots are played with.
+    // The bots' files (engine/quake2/botfiles), which the bots are played with.
     extra: () => [{ name: 'ein-bots.pak', path: `${MODULE}/assets/quake2-bots.pak` }],
-    bots: (info) => info.mode === 'deathmatch',
+    bots: (info) => info.mode === 'deathmatch' || info.mode === 'coop',
     // The mode is the cvar that sets it: deathmatch or coop. The bots its host chose fill the
     // game up to as many (bot_minplayers) at their skill, 1 to 5 (bot_skill).
     modes: ['deathmatch', 'coop'],
@@ -179,23 +180,51 @@ export function serverEngine(cmd: Command): ServerEngine {
 
 /**
  * Start the game `info` asks for: its paks and files but those its server never reads, in its game
- * folder, on the server's build, and the map's areas for its bots.
+ * folder, on the server's build, and the map's areas for its bots, which are given those of the maps
+ * the game goes on to as it runs.
  */
 async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<HostedGame> {
   const spec = SPECS[info.family as EngineName];
   if (!spec) throw new Error(`${info.title} is played by none of Quake's, Quake II's and Quake 3's engines`);
   if (!spec.modes.includes(info.mode)) throw new Error(`${info.title} is hosted in ${spec.modes.join(' or ')}, not ${info.mode}`);
   const { paks, files } = await gameData(cmd, info, spec);
-  const bsp = spec.bots?.(info) ? mapFile(paks, files, `maps/${info.map}.bsp`) : undefined;
+  const bots = spec.bots?.(info) ?? false;
+  const bspOf = (map: string) => mapFile(paks, files, `maps/${map}.bsp`);
+  const bsp = bots ? bspOf(info.map) : undefined;
   const aas = bsp && await mapAreas(cmd, info.game, info.map, bsp, io.log);
   if (aas) files.push({ name: `maps/${info.map}.aas`, data: aas });
   const folder = spec.folder(info);
-  return await startWasmServer(cmd, {
+  // The map it plays now, as it says.
+  let playing = info.map;
+  const game = await startWasmServer(cmd, {
     glue: `${MODULE}/assets/${spec.build}.js`,
     wasm: `${MODULE}/assets/${spec.build}.wasm`,
     args: spec.args(info),
     files: [...paks, ...files].map(({ name, data }) => ({ path: `${folder}/${name}`, data })),
-  }, io);
+  }, {
+    ...io,
+    status: (map, players) => {
+      if (map) playing = map;
+      io.status(map, players);
+    },
+  });
+  if (!bots) return game;
+  let stopped = false;
+  void supplyAreas(cmd, {
+    game: info.game,
+    bspOf,
+    playing: () => playing,
+    give: (map, data) => game.write(`${folder}/maps/${map}.aas`, data),
+    stopped: () => stopped,
+    log: io.log,
+  }).catch((error) => io.log(`${info.game}: the maps' areas stopped: ${error instanceof Error ? error.message : String(error)}`));
+  return {
+    ...game,
+    stop: () => {
+      stopped = true;
+      game.stop();
+    },
+  };
 }
 
 /** Files by their names in a game folder, and their bytes. */

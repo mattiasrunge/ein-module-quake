@@ -16,10 +16,11 @@ See the GNU General Public License for more details.
 */
 // bot_main.c -- the bots' place in Quake II's game, after Quake III's
 // ai_main.c and its server's sv_bot.c: the bot library set up for a
-// deathmatch, the map's routes loaded and worked out as it loads (from
-// maps/<map>.aas, its areas), bots seated as clients and taken out again
-// (addbot, removebot, bot_minplayers), the world as botlib sees it each
-// frame, and each bot's input turned into the command the game moves it by.
+// deathmatch or a cooperative game, the map's routes loaded and worked out
+// as it loads (from maps/<map>.aas, its areas, which may come a while after
+// the map), bots seated as clients and taken out again (addbot, removebot,
+// bot_minplayers), the world as botlib sees it each frame, and each bot's
+// input turned into the command the game moves it by.
 
 #include "bot_local.h"
 
@@ -44,12 +45,21 @@ static botinfo_t botinfos[MAX_BOTNAMES];
 static int numbotinfos;
 
 // The map: its name and entities, whether it has routes, and whether they
-// are ready, worked out and its items placed on them.
+// are ready, worked out and its items placed on them. A map's areas are
+// made the first time it is played, so those of a map a level's exit leads
+// to may come while it is played: until then the bots wait, and those
+// playing leave when they have not come by routeswait_time.
 static char mapname[MAX_QPATH];
 static char *entitystring;
 static qboolean maphasroutes;
 static qboolean mapready;
 static float nextitems_time, nextfill_time;
+static float routeswait_time, nextroutes_time;
+static qboolean routesfailed;
+
+// How long the bots wait for a map's areas: as long as the service gives
+// bspc for one.
+#define ROUTES_WAIT 90
 
 // The most steps working out a map's routes takes: a thousand and a few.
 #define MAX_ROUTE_STEPS 5000
@@ -241,7 +251,7 @@ BotImport_BSPEntityData(void)
 }
 
 // The edict of the brush model `*modelnum`, whose bounds are the model's own.
-static edict_t *
+edict_t *
 BotModelEdict(int modelnum)
 {
 	int i;
@@ -542,6 +552,37 @@ BotTrace(trace_t *tr, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, int pa
 	*tr = gi.trace(start, mins, maxs, end, BotEdict(passent), mask);
 }
 
+qboolean
+BotIsBot(edict_t *ent)
+{
+	int clientnum;
+
+	clientnum = ent ? ent - g_edicts - 1 : -1;
+	return ent && ent->client && (clientnum >= 0) && (clientnum < MAX_CLIENTS) && botstates[clientnum].inuse;
+}
+
+qboolean
+Bot_KeptOut(edict_t *trigger, edict_t *other)
+{
+	edict_t *target;
+
+	if (!BotIsBot(other) || !trigger->target)
+	{
+		return false;
+	}
+
+	for (target = G_Find(NULL, FOFS(targetname), trigger->target); target;
+		target = G_Find(target, FOFS(targetname), trigger->target))
+	{
+		if (target->classname && !strcmp(target->classname, "target_changelevel"))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 /*
  * The bots one can add.
  */
@@ -824,9 +865,11 @@ BotCheckFill(void)
 	nextfill_time = level.time + 1;
 	fill = bot_minplayers->value < game.maxclients ? (int)bot_minplayers->value : game.maxclients;
 
+	// a level come back to has its players' bodies, but says none is
+	// connected until they are again
 	for (i = people = 0; i < game.maxclients; i++)
 	{
-		if (game.clients[i].pers.connected && !botstates[i].inuse)
+		if ((game.clients[i].pers.connected || g_edicts[i + 1].inuse) && !botstates[i].inuse)
 		{
 			people++;
 		}
@@ -1080,6 +1123,59 @@ BotUseWeapon(bot_state_t *bs, int weapon)
 	item->use(bs->ent, item);
 }
 
+// The bots the in-game menu adds, on a map they can play.
+static void
+BotSayNames(void)
+{
+	int i;
+
+	for (i = 0; i < MAX_BOTNAMES; i++)
+	{
+		gi.configstring(CS_BOTNAMES + i, maphasroutes && i < numbotinfos ? botinfos[i].name : "");
+	}
+}
+
+// Whether the map's areas, waited for, have come: the bots playing leave
+// when they have not come in time.
+static qboolean
+BotRoutesCame(void)
+{
+	char path[MAX_QPATH];
+	int i;
+
+	if (routesfailed || (nextroutes_time > level.time))
+	{
+		return false;
+	}
+
+	nextroutes_time = level.time + 1;
+	Com_sprintf(path, sizeof(path), "maps/%s.aas", mapname);
+
+	if (gi.LoadFile(path, NULL) > 0)
+	{
+		routeswait_time = 0;
+		maphasroutes = true;
+		BotSayNames();
+		return true;
+	}
+
+	if (routeswait_time && (routeswait_time < level.time))
+	{
+		routeswait_time = 0;
+		gi.dprintf("%s's routes did not come: its bots leave\n", mapname);
+
+		for (i = 0; i < MAX_CLIENTS; i++)
+		{
+			if (botstates[i].inuse)
+			{
+				gi.BotDisconnect(i);
+			}
+		}
+	}
+
+	return false;
+}
+
 // The routes of the map: its areas loaded, the routes between them worked
 // out, all at once, and its items placed on them. The last map's are let go
 // once the new ones are in their place.
@@ -1087,7 +1183,7 @@ static void
 BotLoadRoutes(void)
 {
 	hunkblock_t *old;
-	int steps;
+	int steps, i;
 
 	old = hunk;
 	hunk = NULL;
@@ -1102,7 +1198,18 @@ BotLoadRoutes(void)
 	if (!mapready || !botlib->aas.AAS_Initialized())
 	{
 		maphasroutes = mapready = false;
+		routesfailed = true;
 		gi.dprintf("%s's routes could not be worked out: no bots\n", mapname);
+		BotSayNames();
+
+		for (i = 0; i < MAX_CLIENTS; i++)
+		{
+			if (botstates[i].inuse)
+			{
+				gi.BotDisconnect(i);
+			}
+		}
+
 		return;
 	}
 
@@ -1117,7 +1224,12 @@ Bot_RunFrame(void)
 	bot_state_t *bs;
 	int i;
 
-	if (!botlib || !maphasroutes)
+	if (!botlib)
+	{
+		return;
+	}
+
+	if (!maphasroutes && !BotRoutesCame())
 	{
 		return;
 	}
@@ -1155,7 +1267,7 @@ Bot_RunFrame(void)
 
 		botlib->ea.EA_ResetInput(bs->client);
 		VectorCopy(bs->ent->client->v_angle, bs->viewangles);
-		BotDeathmatchAI(bs, FRAMETIME);
+		BotAI(bs, FRAMETIME);
 
 		// it may have left
 		if (!bs->inuse)
@@ -1186,7 +1298,7 @@ Bot_Init(void)
 	bot_minplayers = gi.cvar("bot_minplayers", "0", 0);
 	bot_skill = gi.cvar("bot_skill", "2", 0);
 
-	if (!deathmatch->value || botlib)
+	if (!(deathmatch->value || coop->value) || botlib)
 	{
 		return;
 	}
@@ -1226,6 +1338,8 @@ Bot_Init(void)
 	Com_sprintf(value, sizeof(value), "%d", game.maxentities);
 	botlib->BotLibVarSet("maxentities", value);
 	botlib->BotLibVarSet("nochat", "1");
+	// what the map has, which a deathmatch leaves out of some of it
+	botlib->BotLibVarSet("deathmatch", deathmatch->value ? "1" : "0");
 	// Quake II's movement (pmove.c), where it is not Quake III's
 	botlib->BotLibVarSet("phys_maxvelocity", "300");
 	botlib->BotLibVarSet("phys_maxwalkvelocity", "300");
@@ -1294,25 +1408,17 @@ Bot_LoadMap(const char *name, const char *entities)
 	Com_sprintf(path, sizeof(path), "maps/%s.aas", mapname);
 	maphasroutes = gi.LoadFile(path, NULL) > 0;
 	mapready = false;
-	nextitems_time = nextfill_time = 0;
+	nextitems_time = nextfill_time = nextroutes_time = 0;
+	routeswait_time = maphasroutes ? 0 : level.time + ROUTES_WAIT;
+	routesfailed = false;
+	BotSayNames();
 
-	// the bots the in-game menu adds, on a map they can play
-	for (i = 0; i < MAX_BOTNAMES; i++)
-	{
-		gi.configstring(CS_BOTNAMES + i, maphasroutes && i < numbotinfos ? botinfos[i].name : "");
-	}
-
-	// the bots playing go on on the new map, or leave a map they cannot play
+	// the bots playing go on on the new map, waiting for its routes when
+	// they are still being made
 	for (i = 0; i < MAX_CLIENTS; i++)
 	{
 		if (!botstates[i].inuse)
 		{
-			continue;
-		}
-
-		if (!maphasroutes)
-		{
-			gi.BotDisconnect(i);
 			continue;
 		}
 
@@ -1323,7 +1429,7 @@ Bot_LoadMap(const char *name, const char *entities)
 
 	if (!maphasroutes)
 	{
-		gi.dprintf("%s has no routes for bots (%s)\n", mapname, path);
+		gi.dprintf("%s has no routes for bots yet (%s)\n", mapname, path);
 	}
 }
 
@@ -1342,7 +1448,7 @@ BotCommand(edict_t *asker, const char *cmd, int first)
 
 	if (!botlib)
 	{
-		gi.cprintf(asker, PRINT_HIGH, "Bots play deathmatch only.\n");
+		gi.cprintf(asker, PRINT_HIGH, "Bots play a deathmatch or a cooperative game only.\n");
 		return true;
 	}
 

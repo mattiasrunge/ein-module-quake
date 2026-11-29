@@ -73,19 +73,21 @@ RUN git -C /src apply /src/video.patch
 COPY signatures.patch /src/
 RUN git -C /src apply /src/signatures.patch
 
-# The bots of a hosted deathmatch: the server seats each as a client nothing is sent to, gives a
-# person a bot's place when every place is taken, and begins them on a new map; its game code plays
-# them (EIN_BOTS: bots/), and says in configstrings which bots there are and which play, for the
-# Multiplayer menu, which adds them and takes them out on a server that has them. A player's sound
-# heard before the player was seen, a bot's out of sight mostly, is in the player's own voice.
+# The bots of a hosted game: the server seats each as a client nothing is sent to, gives a person a
+# bot's place when every place is taken, and begins them on a new map, once a level come back to is
+# read as it was left; its game code plays them (EIN_BOTS: bots/), keeps them out of a level's exits,
+# and says in configstrings which bots there are and which play, for the Multiplayer menu, which adds
+# them and takes them out on a server that has them. A player's sound heard before the player was
+# seen, a bot's out of sight mostly, is in the player's own voice.
 COPY bots.patch /src/
 RUN git -C /src apply /src/bots.patch
 
 # Quake III's bot library, botlib, from ioquake3 at the commit Quake III is built from
 # (engine/quake3/Containerfile): its own code, Quake III's shared code it is written against and its
 # bots' characteristics (chars.h). GPL-2.0-or-later. botlib.patch: a map's player size is the one its
-# areas were made for, Quake II's teleporters are points, a Quake II map's routes are worked out as it
-# loads and saved nowhere, and bots that never chat read no chat files.
+# areas were made for, Quake II's teleporters are points, its jump pads push along their angle for as
+# long as one is in them, a Quake II map's routes are worked out as it loads and saved nowhere, and
+# bots that never chat read no chat files.
 ARG IOQ3_COMMIT=52088b9eae247d8e321c8dc1fb49a879652854f9
 RUN git init -q /ioq3 \
   && git -C /ioq3 fetch -q --depth 1 https://github.com/ioquake/ioq3.git ${IOQ3_COMMIT} \

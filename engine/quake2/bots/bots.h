@@ -13,7 +13,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 See the GNU General Public License for more details.
 
 */
-// bots.h -- the bots of a hosted deathmatch, in the dedicated server's
+// bots.h -- the bots of a hosted game, in the dedicated server's
 // game code (EIN_BOTS, bots.patch): Quake III's bot library, botlib,
 // playing Quake II. These are what the game calls; the bots' own code is
 // bot_main.c and bot_ai.c.
@@ -21,7 +21,8 @@ See the GNU General Public License for more details.
 #ifndef EIN_BOTS_H
 #define EIN_BOTS_H
 
-// InitGame: the cvars and the bot library, in a deathmatch.
+// InitGame: the cvars and the bot library, in a deathmatch or a
+// cooperative game.
 void Bot_Init(void);
 // ShutdownGame: the bot library's memory.
 void Bot_Shutdown(void);
@@ -35,5 +36,8 @@ qboolean Bot_ClientCommand(edict_t *ent, const char *cmd);
 qboolean Bot_ServerCommand(const char *cmd);
 // ClientDisconnect: a bot that left lets go of its state.
 void Bot_Disconnected(edict_t *ent);
+// Touch_Multi: true when `other` is a bot, which `trigger` leaves out
+// because it would end the level (target_changelevel), which people do.
+qboolean Bot_KeptOut(edict_t *trigger, edict_t *other);
 
 #endif

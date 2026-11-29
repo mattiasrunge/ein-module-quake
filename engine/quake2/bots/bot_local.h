@@ -16,7 +16,7 @@ See the GNU General Public License for more details.
 */
 // bot_local.h -- what the bots' code shares: botlib's interface, read
 // beside Quake II's game code, and a bot's state, after Quake III's
-// ai_main.h trimmed to deathmatch.
+// ai_main.h trimmed to a free for all and a cooperative game.
 
 #ifndef EIN_BOT_LOCAL_H
 #define EIN_BOT_LOCAL_H
@@ -79,6 +79,13 @@ extern botlib_export_t *botlib;
 #define PRESENCE_NORMAL 2
 #define PRESENCE_CROUCH 4
 
+// What an area holds, as botlib's routes say (aasfile.h): a mover's, a
+// door's or a platform's, with the number of its model.
+#define AREACONTENTS_MOVER 1024
+#define AREACONTENTS_MODELNUMSHIFT 24
+#define AREACONTENTS_MAXMODELNUM 0xFF
+#define AREACONTENTS_MODELNUM (AREACONTENTS_MAXMODELNUM << AREACONTENTS_MODELNUMSHIFT)
+
 // A goal at the water's surface, for air, as Quake III's ai_dmnet.c says.
 #define GFL_AIR 128
 
@@ -93,6 +100,28 @@ extern botlib_export_t *botlib;
 #define IDEAL_ATTACKDIST 140
 
 #define MAX_NODESWITCHES 50
+
+// What a bot opens its way with, as Quake III's: a button to press or
+// shoot, or a trigger to walk into, which opens a door on its route.
+#define MAX_ACTIVATESTACK 8
+#define MAX_ACTIVATEAREAS 32
+
+typedef struct bot_activategoal_s
+{
+	qboolean inuse;
+	bot_goal_t goal; // where it is pressed or shot from
+	float time; // by when it is done
+	float start_time; // when the bot went for it
+	float justused_time; // when it was last done
+	qboolean shoot; // shot, not pressed
+	int weapon; // what it is shot with
+	vec3_t target; // where it is shot at
+	vec3_t origin; // where the thing shot at stood, which moves once hit
+	int areas[MAX_ACTIVATEAREAS]; // the routes through the closed door, left out meanwhile
+	int numareas;
+	qboolean areasdisabled;
+	struct bot_activategoal_s *next;
+} bot_activategoal_t;
 
 typedef struct bot_state_s
 {
@@ -130,6 +159,19 @@ typedef struct bot_state_s
 	qboolean respawn_wait;
 
 	int lastbuttons; // of the last command, for pressing again
+
+	// in a cooperative game: the person it follows, an edict or -1, where
+	// they were last on a route, and whether it is on its way to them
+	int leader;
+	int leaderareanum;
+	vec3_t leaderorigin;
+	qboolean following;
+	float leaderlost_time; // none of its routes led to them, until then
+
+	bot_activategoal_t activategoalheap[MAX_ACTIVATESTACK];
+	bot_activategoal_t *activatestack;
+	int predictobstacles_goalareanum;
+	float predictobstacles_time;
 } bot_state_t;
 
 extern bot_state_t botstates[MAX_CLIENTS];
@@ -141,10 +183,12 @@ int BotPointAreaNum(vec3_t origin);
 void BotEntityInfo(int entnum, aas_entityinfo_t *info);
 qboolean BotEntityDead(int entnum);
 void BotTrace(trace_t *tr, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, int passent, int mask);
+edict_t *BotModelEdict(int modelnum);
+qboolean BotIsBot(edict_t *ent);
 
 // bot_ai.c
 void BotResetState(bot_state_t *bs);
-void BotDeathmatchAI(bot_state_t *bs, float thinktime);
+void BotAI(bot_state_t *bs, float thinktime);
 void BotChangeViewAngles(bot_state_t *bs, float thinktime);
 
 #endif

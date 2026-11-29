@@ -104,7 +104,7 @@
         { "value": "4", "label": "Harder" },
         { "value": "5", "label": "Nightmare" }
       ],
-      "modes": ["deathmatch"]
+      "modes": ["deathmatch", "coop"]
     },
     "limits": { "frags": true, "minutes": true, "modes": ["deathmatch"] },
     "transport": "server"

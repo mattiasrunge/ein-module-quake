@@ -2,8 +2,10 @@
  * A Quake II map's areas, the AAS file its bots work out their routes over as it loads, made by Quake
  * III's bspc (`assets/bspc.wasm`, `engine/quake2/build.sh`) in a worker of EiN's process of its own
  * (`bspc-worker.ts`), so a map's seconds of it never hold up EiN. They are made the first time the
- * map is hosted and kept in its game's `.bots` folder, under the map's name and the start of its
- * SHA-256: a map replaced by another of its name gets areas of its own, and the other's go.
+ * map is played and kept in its game's `.bots` folder, under the map's name and the start of its
+ * SHA-256: a map replaced by another of its name gets areas of its own, and the other's go. The
+ * hosted map's are made before its server starts; those of the maps its levels' exits lead to while
+ * it runs (`supplyAreas`).
  */
 import { type Command, shq } from '@ein/client';
 import type { FromWorker, ToWorker } from './bspc-worker.ts';
@@ -22,15 +24,32 @@ const BSPC_MS = 90_000;
 /** The hex digits of a map's SHA-256 its areas' file is named by. */
 const HASH_DIGITS = 16;
 
+/** How many exits away from the map played the server is given the maps' areas. */
+const SUPPLY_EXITS = 2;
+
+/** How often the supply looks again whether the game went on to another map, when it has nothing to do. */
+const SUPPLY_IDLE_MS = 2000;
+
+/** The file the areas of the map `map`, `bsp`, of the game in the folder `game` are kept in. */
+async function areasPath(game: string, map: string, bsp: Uint8Array): Promise<string> {
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bsp as Uint8Array<ArrayBuffer>)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${GAMES}/${game}/${AREAS_FOLDER}/${map}.${hash.slice(0, HASH_DIGITS)}.aas`;
+}
+
+/** Whether the areas of the map `map`, `bsp`, of the game in the folder `game` are kept. */
+async function areasKept(cmd: Command, game: string, map: string, bsp: Uint8Array): Promise<boolean> {
+  return await cmd.sys.vfs.exists(cmd.access, await areasPath(game, map, bsp));
+}
+
 /**
  * The areas of the map `map`, `bsp`, of the game in the folder `game`: those kept, or made now and
  * kept; none, said to `log`, when bspc made none.
  */
 export async function mapAreas(cmd: Command, game: string, map: string, bsp: Uint8Array, log: (line: string) => void): Promise<Uint8Array | undefined> {
-  const folder = `${GAMES}/${game}/${AREAS_FOLDER}`;
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bsp as Uint8Array<ArrayBuffer>)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  const name = `${map}.${hash.slice(0, HASH_DIGITS)}.aas`;
-  if (await cmd.sys.vfs.exists(cmd.access, `${folder}/${name}`)) return await readWhole(cmd, `${folder}/${name}`);
+  const path = await areasPath(game, map, bsp);
+  if (await cmd.sys.vfs.exists(cmd.access, path)) return await readWhole(cmd, path);
+  const folder = path.slice(0, path.lastIndexOf('/'));
+  const name = path.slice(folder.length + 1);
   const started = Date.now();
   const made = await runBspc(cmd, bsp);
   if ('error' in made) {
@@ -44,6 +63,97 @@ export async function mapAreas(cmd: Command, game: string, map: string, bsp: Uin
     log(`${game}: ${map}'s areas not kept: ${error instanceof Error ? error.message : String(error)}`);
   }
   return made.aas;
+}
+
+/**
+ * The maps the exits of the level `bsp` lead to: each target_changelevel's map as Quake II's server
+ * reads it, past the cinematic or picture played first, without the `*` that starts a new unit or
+ * the spawn point after `$`.
+ */
+export function exitsOf(bsp: Uint8Array): string[] {
+  if (bsp.length < 16) return [];
+  const view = new DataView(bsp.buffer, bsp.byteOffset, bsp.byteLength);
+  const offset = view.getInt32(8, true);
+  const length = view.getInt32(12, true);
+  if (offset < 0 || length <= 0 || offset + length > bsp.length) return [];
+  const text = new TextDecoder('latin1').decode(bsp.subarray(offset, offset + length));
+  const maps = new Set<string>();
+  for (const block of text.match(/\{[^{}]*\}/g) ?? []) {
+    const keys = new Map([...block.matchAll(/"([^"]*)"\s*"([^"]*)"/g)].map(([, key, value]) => [key.toLowerCase(), value]));
+    if (keys.get('classname') !== 'target_changelevel') continue;
+    for (const piece of (keys.get('map') ?? '').split('+')) {
+      const name = piece.replace(/^\*/, '').split('$')[0].toLowerCase();
+      if (name && !name.includes('.')) maps.add(name);
+    }
+  }
+  return [...maps];
+}
+
+/** What `supplyAreas` takes: the game's maps, the one played now, and where the areas go. */
+export type AreasSupply = {
+  /** The folder of the game in `GAMES`. */
+  game: string;
+  /** The map's bytes, as the server reads it, or none when the game has no such map. */
+  bspOf(map: string): Uint8Array | undefined;
+  /** The map the server plays now. */
+  playing(): string;
+  /** Hands the areas `aas` of `map` to the running server. */
+  give(map: string, aas: Uint8Array): void;
+  /** Whether the game has stopped. */
+  stopped(): boolean;
+  log(line: string): void;
+};
+
+/**
+ * Keeps a running server supplied with the areas of the maps its levels' exits lead to, for its
+ * bots, from the map it plays on: the server is given those kept of the maps up to `SUPPLY_EXITS`
+ * exits away, nearest first, and those not made yet are made one at a time, nearest first, and
+ * kept, those of the maps further on too. The server has `playing()`'s own already. Runs until the
+ * game stops.
+ */
+export async function supplyAreas(cmd: Command, supply: AreasSupply): Promise<void> {
+  const exits = new Map<string, string[]>();
+  const linked = (map: string) => {
+    let to = exits.get(map);
+    if (!to) {
+      const bsp = supply.bspOf(map);
+      to = bsp ? exitsOf(bsp).filter((other) => supply.bspOf(other)) : [];
+      exits.set(map, to);
+    }
+    return to;
+  };
+  // The maps the game comes to from `from`, each with how many exits away, nearest first.
+  const ahead = (from: string) => {
+    const found = new Map([[from, 0]]);
+    for (const [map, steps] of found) {
+      for (const to of linked(map)) if (!found.has(to)) found.set(to, steps + 1);
+    }
+    return found;
+  };
+  const given = new Set<string>();
+  const done = new Set<string>();
+  let last = '';
+  while (!supply.stopped()) {
+    const playing = supply.playing();
+    if (playing !== last) given.add(playing);
+    last = playing;
+    const next = [...ahead(playing)].find(([map, steps]) => !done.has(map) || (steps <= SUPPLY_EXITS && !given.has(map)));
+    if (!next) {
+      await new Promise((resolve) => setTimeout(resolve, SUPPLY_IDLE_MS));
+      continue;
+    }
+    const [map, steps] = next;
+    const bsp = supply.bspOf(map)!;
+    done.add(map);
+    // Further on, the areas are only made, for when the game comes nearer.
+    if (steps > SUPPLY_EXITS) {
+      if (!(await areasKept(cmd, supply.game, map, bsp))) await mapAreas(cmd, supply.game, map, bsp, supply.log);
+      continue;
+    }
+    const aas = await mapAreas(cmd, supply.game, map, bsp, supply.log);
+    if (aas && !supply.stopped()) supply.give(map, aas);
+    given.add(map);
+  }
 }
 
 /** Keeps `aas` as `name` in `folder`, made when it is not there, in place of the map's areas before. */
