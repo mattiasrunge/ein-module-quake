@@ -87,7 +87,8 @@ RUN git -C /src apply /src/bots.patch
 # bots' characteristics (chars.h). GPL-2.0-or-later. botlib.patch, which Quake's build applies too
 # (engine/Containerfile): a map's player size is the one its areas were made for, Quake II's
 # teleporters are points, its jump pads push along their angle for as long as one is in them, a Quake
-# or Quake II map's routes are worked out as it loads and saved nowhere, and bots that never chat read
+# or Quake II map's routes are worked out as it loads and saved nowhere, the links of its entities to
+# its areas are kept in memory of botlib's own, which outlives the map, and bots that never chat read
 # no chat files.
 ARG IOQ3_COMMIT=52088b9eae247d8e321c8dc1fb49a879652854f9
 RUN git init -q /ioq3 \
