@@ -59,8 +59,10 @@ RUN git -C /src apply /src/long-strings.patch
 
 # Connecting waited for answers in loops, which nothing answers in a browser while the game's code
 # runs: an address is connected to without first searching the LAN for games, and the datagram
-# driver sends its connection request and reads the answer in the frames after. The searches' poll
-# functions also take the argument they are called with, which WebAssembly holds them to.
+# driver sends its connection request and reads the answer in the frames after. The search for games
+# finds a server at the address its answer came from, not the one it says it is at, which a server
+# here does not know. The searches' poll functions also take the argument they are called with,
+# which WebAssembly holds them to.
 COPY connect.patch /src/
 RUN git -C /src apply /src/connect.patch
 

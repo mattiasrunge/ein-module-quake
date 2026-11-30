@@ -99,7 +99,19 @@
  	sfunc.CloseSocket(sock->socket);
  }
  
-@@ -1211,17 +1220,47 @@
+@@ -1150,7 +1159,10 @@
+ 		if (MSG_ReadByte() != CCREP_SERVER_INFO)
+ 			continue;
+ 
+-		dfunc.GetAddrFromName(MSG_ReadString(), &readaddr);
++		// The server is where its answer came from, not the address it says it
++		// is at: a server here does not know its own (net_ein.c), and each page
++		// sees it at an address of its own.
++		MSG_ReadString();
+ 		// search the cache for this server
+ 		for (n = 0; n < hostCacheCount; n++)
+ 			if (dfunc.AddrCompare(&readaddr, &hostcache[n].addr) == 0)
+@@ -1211,17 +1223,47 @@
  }
  
  
@@ -153,7 +165,7 @@
  
  	// see if we can resolve the host name
  	if (dfunc.GetAddrFromName(host, &sendaddr) == -1)
-@@ -1233,149 +1272,99 @@
+@@ -1233,149 +1275,99 @@
  
  	sock = NET_NewQSocket ();
  	if (sock == NULL)
