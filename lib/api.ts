@@ -20,8 +20,14 @@ export type InstalledGame = {
   detail: string;
   /** What the game is, for a game the module knows, shown under its title on its page. */
   description?: string;
-  /** Its title art, its console background read out of its paks, as a PNG `data:` URL; none when its paks have none. */
+  /**
+   * Its picture, `coverPath` once it is there: its title art, its console background read out of its
+   * paks (a Quake 3 game's an arena's levelshot), written there the first time it is listed, or a
+   * frame taken on its page since; none when its paks have none.
+   */
   cover?: string;
+  /** `coverPhoto` in its folder, where its picture is kept. */
+  coverPath: string;
   /**
    * The folder's paks, in the order the engine loads them: `pak0.pak`, `pak1.pak` and on, as named
    * in the folder; a Quake 3 game's are its pk3s, by name.

@@ -1,4 +1,5 @@
 import type { Command, NodeAttrs } from '@ein/client';
+import { coverPathOf, keepCover } from '@games/cover';
 import { offeredGames } from '@games/offers';
 import type { EngineName, Game, InstalledGame, OfferedGame } from './api.ts';
 import { coverOf, quake3CoverOf } from './cover.ts';
@@ -80,7 +81,7 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
   const titled = await (quake3 ? arenaTitles(cmd, zipped) : bspTitles(cmd, read, path, loose ? files : [])).catch(() => ({} as Record<string, string>));
   const mapTitles = Object.fromEntries(maps.filter((map) => titled[map.toLowerCase()]).map((map) => [map, titled[map.toLowerCase()]]));
   const title = titleOf(name, engine, sizes, inPaks);
-  const cover = await (quake3 ? quake3CoverOf(cmd, zipped, maps) : coverOf(cmd, engine, read)).catch(() => undefined);
+  const cover = await keepCover(cmd, path, () => quake3 ? quake3CoverOf(cmd, zipped, maps) : coverOf(cmd, engine, read));
   const description = descriptionOf(title);
   return {
     id: name,
@@ -91,6 +92,7 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
     detail: quake3 ? `${ENGINE_TITLES[engine]} · ${sizeText(size)} · ${maps.length} maps` : `${ENGINE_TITLES[engine]} · ${sizeText(size)} · ${music ? 'music' : 'no music'}`,
     ...(description ? { description } : {}),
     ...(cover ? { cover } : {}),
+    coverPath: coverPathOf(path),
     paks,
     ...(quake3 ? { gamedir: gamedirOf(name, title) } : {}),
     size,
