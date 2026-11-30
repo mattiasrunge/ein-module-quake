@@ -3,7 +3,8 @@ import type { Picture } from '@games/cover';
 import { encodePng } from '@games/png';
 import type { EngineName } from './api.ts';
 import { openReader, type PakEntry } from './paks.ts';
-import { type Pk3Entry, readPk3File } from './pk3.ts';
+import type { Pk3Entry } from './pk3-entries.ts';
+import { readPk3File } from './pk3.ts';
 
 /** The widest a cover is: a picture twice as wide, as Quake II's 640 by 480 is, is drawn at half its size. */
 const COVER_WIDTH = 320;

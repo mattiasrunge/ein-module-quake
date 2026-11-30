@@ -6,7 +6,8 @@ import { coverOf, quake3CoverOf } from './cover.ts';
 import { byRank, DATA_FOLDERS, descriptionOf, ENGINE_TITLES, engineOf, gamedirOf, GAMES, mapsOf, PAK_FILE, PK3_FILE, QUAKE3_FOLDERS, titleOf, tracksOf } from './games.ts';
 import { arenaTitles, bspTitles } from './maps.ts';
 import { type PakEntry, pakFiles } from './paks.ts';
-import { type Pk3Entry, pk3Files } from './pk3.ts';
+import type { Pk3Entry } from './pk3-entries.ts';
+import { pk3Files } from './pk3.ts';
 
 /** The files in the folder `path` and in its folders, by their paths in it. */
 async function filesUnder(cmd: Command, path: string, prefix = ''): Promise<string[]> {

@@ -9,7 +9,7 @@
  * for at once.
  */
 import { fetchAhead } from '@games/engine';
-import { pk3Entries, type Pk3Entry } from '../../lib/pk3.ts';
+import { pk3Entries, type Pk3Entry } from '../../lib/pk3-entries.ts';
 
 /** The part of the engine's file system the models' files are found with: the game's pk3s, read as the engine reads them. */
 export type PlayersFS = {

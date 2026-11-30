@@ -8,7 +8,8 @@
 
 import type { Command } from '@ein/client';
 import { openReader, type PakEntry } from './paks.ts';
-import { type Pk3Entry, readPk3File } from './pk3.ts';
+import type { Pk3Entry } from './pk3-entries.ts';
+import { readPk3File } from './pk3.ts';
 
 /** The most of an entities lump read for the world's: it is the first entity, a few lines. */
 const WORLD_MAX = 4096;
