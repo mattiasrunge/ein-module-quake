@@ -2,21 +2,24 @@
  * A Quake or Quake II map's areas, the AAS file its bots work out their routes over as it loads, made
  * by Quake III's bspc (`assets/bspc.wasm`, `engine/quake2/build.sh`) in a worker of EiN's process of
  * its own (`bspc-worker.ts`), so a map's seconds of it never hold up EiN. They are made the first
- * time the map is played and kept in its game's `.bots` folder, under the map's name and the start of
- * its SHA-256: a map replaced by another of its name gets areas of its own, and the other's go. The
- * hosted map's are made before its server starts; those of the maps its levels' exits lead to while
- * it runs (`supplyAreas`).
+ * time the map is played and kept in the module's data folder, `/var/lib/games/quake/bots/<game>`,
+ * under the map's name and the start of its SHA-256: a map replaced by another of its name gets areas
+ * of its own, and the other's go. The hosted map's are made before its server starts; those of the
+ * maps its levels' exits lead to while it runs (`supplyAreas`).
  */
 import { type Command, shq } from '@ein/client';
+import { dataFolder } from '@games/api';
 import type { FromWorker, ToWorker } from './bspc-worker.ts';
-import { GAMES } from './games.ts';
 import { readWhole } from './paks.ts';
 
 /** Where the module is in EiN's tree: bspc's build in `assets/`, its worker in `lib/`. */
 const MODULE = '/usr/modules/quake';
 
-/** The folder of a game's areas, beside its servers' `.servers`. */
-export const AREAS_FOLDER = '.bots';
+/**
+ * The folder of the games' areas, a folder for each game by its name: made by machine and made again
+ * when gone, so kept beside the games rather than in them.
+ */
+const AREAS_FOLDER = `${dataFolder('quake')}/bots`;
 
 /**
  * How long bspc may take: id's maps take a second or ten, and the server has yet to start within the
@@ -67,19 +70,19 @@ const SUPPLY_EXITS = 2;
 /** How often the supply looks again whether the game went on to another map, when it has nothing to do. */
 const SUPPLY_IDLE_MS = 2000;
 
-/** The file the areas of the map `map`, `bsp`, of the game in the folder `game` are kept in. */
+/** The file the areas of the map `map`, `bsp`, of the game named `game` are kept in. */
 async function areasPath(game: string, map: string, bsp: Uint8Array): Promise<string> {
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bsp as Uint8Array<ArrayBuffer>)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${GAMES}/${game}/${AREAS_FOLDER}/${map}.${hash.slice(0, HASH_DIGITS)}.aas`;
+  return `${AREAS_FOLDER}/${game}/${map}.${hash.slice(0, HASH_DIGITS)}.aas`;
 }
 
-/** Whether the areas of the map `map`, `bsp`, of the game in the folder `game` are kept. */
+/** Whether the areas of the map `map`, `bsp`, of the game named `game` are kept. */
 async function areasKept(cmd: Command, game: string, map: string, bsp: Uint8Array): Promise<boolean> {
   return await cmd.sys.vfs.exists(cmd.access, await areasPath(game, map, bsp));
 }
 
 /**
- * The areas of the map `map`, `bsp`, of the game in the folder `game`: those kept, or made now and
+ * The areas of the map `map`, `bsp`, of the game named `game`: those kept, or made now and
  * kept; none, said to `log`, when bspc made none.
  */
 export async function mapAreas(cmd: Command, game: string, map: string, bsp: Uint8Array, log: (line: string) => void): Promise<Uint8Array | undefined> {
@@ -133,7 +136,7 @@ export function exitsOf(bsp: Uint8Array): string[] {
 
 /** What `supplyAreas` takes: the game's maps, the one played now, and where the areas go. */
 export type AreasSupply = {
-  /** The folder of the game in `GAMES`. */
+  /** The game's name. */
   game: string;
   /** Whether the game has the map. */
   has(map: string): boolean;
@@ -204,12 +207,10 @@ export async function supplyAreas(cmd: Command, supply: AreasSupply): Promise<vo
   }
 }
 
-/** Keeps `aas` as `name` in `folder`, made when it is not there, in place of the map's areas before. */
+/** Keeps `aas` as `name` in `folder`, made when it is not there, and the folders it is in, in place of the map's areas before. */
 async function keepAreas(cmd: Command, folder: string, map: string, name: string, aas: Uint8Array): Promise<void> {
   const vfs = cmd.sys.vfs;
-  if (!(await vfs.exists(cmd.access, folder))) {
-    await vfs.create(cmd.access, 'directory', folder.slice(0, folder.lastIndexOf('/')), AREAS_FOLDER, { props: { mode: 0o755 } });
-  }
+  if (!(await vfs.exists(cmd.access, folder)) && (await cmd.execute(`mkdir -p ${shq(folder)}`)).code !== 0) throw new Error(`${folder} could not be made`);
   for (const child of await vfs.children(cmd.access, folder)) {
     if (child.name.startsWith(`${map}.`) && child.name.endsWith('.aas') && child.name.split('.').length === 3) await cmd.execute(`rm ${shq(`${folder}/${child.name}`)}`);
   }

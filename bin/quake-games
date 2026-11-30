@@ -1,10 +1,9 @@
 #!ts
-/** quake-games — the games in Quake's games folder and the free ones offered, as the Games page and the game's page list them. */
+/** quake-games — Quake's games in /archive/games and the free ones offered, as the Games page and the game's page list them. */
 import type { CmdReturn, Command } from '@ein/client';
-import type { GameEntry } from '@games/api';
+import { type GameEntry, gamePath, GAMES_ROOT } from '@games/api';
 import type { Game } from '@quake/api';
 import { findGames } from '@quake/catalog';
-import { GAMES } from '@quake/games';
 
 const quakeGames = async (cmd: Command): CmdReturn => {
   const [only] = cmd.args.filter((arg) => !arg.startsWith('-'));
@@ -26,17 +25,17 @@ quakeGames.spec = {
   name: 'quake-games',
   effect: 'read' as const,
   description:
-    `List the games in ${GAMES}, each folder with a pak0.pak, Quake's or Quake II's, id's games first; then the free games the drop-in offers that are not there yet, which games-fetch fetches`,
+    `List Quake's games, its game nodes in ${GAMES_ROOT}, each with a pak0.pak, Quake's or Quake II's, or pk3s, Quake III's, id's games first; then the free games the drop-in offers that are not there yet, which games-fetch fetches`,
   args: [{
-    name: 'folder',
+    name: 'game',
     type: 'path' as const,
     optional: true,
-    description: `only the game in this folder of ${GAMES}, as someone who opened a share link to it reads it`,
+    description: `only the game at this path in ${GAMES_ROOT}, as someone who opened a share link to it reads it`,
   }],
   flags: [],
-  examples: ['quake-games', `quake-games ${GAMES}/id1`],
+  examples: ['quake-games', `quake-games ${gamePath('shareware')}`],
   returns:
-    "One entry per game. An installed one: its id (the folder's name), title, state installed, family (the engine that plays it, quake or quake2, from the files in its paks), path, detail, cover (its picture's path: its title art, written to coverPhoto in its folder the first time it is listed, or a frame taken on its page since), coverPath (where its picture is kept), paks in load order, their size in bytes, the files beside them it reads, its maps in its paks and its maps folder, their titles as the game shows them (mapTitles, by map), hostable, and its music: the folder it is played from and the file of each track by number. An offered one: its id, title, state offered, family, about and download (bytes).",
+    "One entry per game. An installed one: its id (its node's name), title, state installed, family (the engine that plays it, quake, quake2 or quake3, from the files in its paks), path (its node), detail, description, year, developer, publisher and platform for a game the module knows, cover (its picture's path: its title art, written to coverPhoto in its node the first time it is listed, or a frame taken on its page since), coverPath (where its picture is kept), paks in load order, their size in bytes, the files beside them it reads, its maps in its paks and its maps folder, their titles as the game shows them (mapTitles, by map), hostable, and its music: the folder it is played from and the file of each track by number. An offered one: its id, title, state offered, family, about and download (bytes).",
 };
 
 export default quakeGames;

@@ -1,19 +1,17 @@
 #!bash
-# quake-fetch — fetches Quake III Arena's demo into the games folder, which games-fetch hands it,
-# the one offer of the module's drop-in it cannot fetch itself: id Software's release for Linux, a
-# shell script followed by a gzipped tar, from a mirror of id's FTP site, free to copy and to pass on,
-# free of charge and not for profit, with its licence beside it. It is checked against its SHA-256,
-# its pak and licence unpacked into a game folder of their own, and a file already there under the
-# same name is left as it is. It runs as whoever runs it, which has to be the administrator: EiN
-# lets only the administrator fetch URLs.
-arg --desc "Fetch Quake III Arena's demo into the games folder"
+# quake-fetch — fetches Quake III Arena's demo into a new game, which games-fetch hands it, the one
+# offer of the module's drop-in it cannot fetch itself: id Software's release for Linux, a shell
+# script followed by a gzipped tar, from a mirror of id's FTP site, free to copy and to pass on, free
+# of charge and not for profit, with its licence beside it. It is checked against its SHA-256, and its
+# pak and licence unpacked into a game node of their own, /archive/games/quake3-demo. It runs as
+# whoever runs it, which has to be the administrator: EiN lets only the administrator fetch URLs.
+arg --desc "Fetch Quake III Arena's demo as a game of its own"
 arg --effect write
 arg '<game>' string "quake3-demo (Quake III Arena's demo)"
 arg --example "quake-fetch quake3-demo"
-arg --returns "nothing; the demo is in /groups/users/quake/quake3-demo."
+arg --returns "nothing; the demo is the game /archive/games/quake3-demo."
 arg --export
 
-games=/groups/users/quake
 url=https://ftp.gwdg.de/pub/misc/ftp.idsoftware.com/idstuff/quake3/linux/linuxq3ademo-1.11-6.x86.gz.sh
 sha256=64dee3f69b6e792d1da4fe0ac98fedc7eb1e37ea1027fb609a9fadd06150a4ec
 if [ "$GAME" != quake3-demo ]; then
@@ -25,14 +23,17 @@ if ! command -v tar > /dev/null; then
   echo "quake-fetch: this EiN has no tar to unpack Quake III's demo with; update EiN first" >&2
   exit 1
 fi
-game=$games/$GAME
-# Fetched and unpacked in a hidden folder of the games folder: on disk, where /tmp would hold the
-# release in EiN's memory, and left alone by EiN's media pipelines, as the games are. The games list
-# leaves a hidden folder out.
-work=$games/.fetch-$GAME
+if [ -e "/archive/games/$GAME" ]; then
+  echo "quake-fetch: there is a game $GAME already, /archive/games/$GAME" >&2
+  exit 1
+fi
+# Fetched and unpacked in a hidden folder of the module's data folder: on disk, where /tmp would hold
+# the release in EiN's memory.
+data=/var/lib/games/quake
+work=$data/.fetch-$GAME
 release=$work.download
 
-mkdir -p "$games"
+mkdir -p "$data"
 if ! curl -fLs -o "$release" "$url"; then
   echo "quake-fetch: could not fetch $url" >&2
   exit 1
@@ -53,8 +54,15 @@ if [ "$unpacked" != 0 ]; then
   [ -e "$work" ] && rm -r "$work"
   exit 1
 fi
-mkdir -p "$game"
-[ -e "$game/pak0.pk3" ] || mv "$work/demoq3/pak0.pk3" "$game/pak0.pk3"
-[ -e "$game/license.txt" ] || mv "$work/Help/Q3A_EULA.txt" "$game/license.txt"
+# games-new takes the next free name when the one asked for is taken, which is no game of the offer's.
+game=$(JSON_OUTPUT=0 games-new quake "$GAME")
+if [ "$game" != "/archive/games/$GAME" ]; then
+  echo "quake-fetch: could not make the game /archive/games/$GAME" >&2
+  [ -n "$game" ] && [ -e "$game" ] && rm -r "$game"
+  rm -r "$work" "$release"
+  exit 1
+fi
+mv "$work/demoq3/pak0.pk3" "$game/pak0.pk3"
+mv "$work/Help/Q3A_EULA.txt" "$game/license.txt"
 rm -r "$work" "$release"
 echo "quake-fetch: $GAME is in $game"

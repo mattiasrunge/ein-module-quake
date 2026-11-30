@@ -4,7 +4,6 @@
   "route": "/games/quake",
   "list": "quake-games",
   "fetch": "quake-fetch",
-  "folder": "/groups/users/quake",
   "offers": [
     {
       "id": "shareware",
@@ -15,7 +14,7 @@
       "family": "quake",
       "url": "https://archive.org/download/Quake_802/zQUAKE_SW-play.zip",
       "sha256": "f6db68de2a4b7dd8b250e2d8ab1c9a83ea321fabd2bb63c4c0dd5fed6f69e61a",
-      "keep": [{ "from": "ID1/PAK0.PAK", "to": "shareware/pak0.pak" }]
+      "keep": [{ "from": "ID1/PAK0.PAK", "to": "pak0.pak" }]
     },
     {
       "id": "quake2-demo",
@@ -27,9 +26,9 @@
       "url": "https://ftp.gwdg.de/pub/misc/ftp.idsoftware.com/idstuff/quake2/q2-314-demo-x86.exe",
       "sha256": "7ace5a43983f10d6bdc9d9b6e17a1032ba6223118d389bd170df89b945a04a1e",
       "keep": [
-        { "from": "Install/Data/baseq2/pak0.pak", "to": "quake2-demo/pak0.pak" },
-        { "from": "Install/Data/DOCS/license.txt", "to": "quake2-demo/license.txt" },
-        { "from": "Install/Data/baseq2/players", "to": "quake2-demo/players" }
+        { "from": "Install/Data/baseq2/pak0.pak", "to": "pak0.pak" },
+        { "from": "Install/Data/DOCS/license.txt", "to": "license.txt" },
+        { "from": "Install/Data/baseq2/players", "to": "players" }
       ]
     },
     {
@@ -42,18 +41,18 @@
       "url": "https://github.com/lavenderdotpet/LibreQuake/releases/download/v0.09-beta/lite.zip",
       "sha256": "428e736b2f01d953e09a08c60bee975bdc4a0ac2219e97fa095c8af41754da83",
       "keep": [
-        { "from": "lite/id1/pak0.pak", "to": "librequake/pak0.pak" },
-        { "from": "lite/id1/pak1.pak", "to": "librequake/pak1.pak" },
-        { "from": "lite/id1/music/track02.ogg", "to": "librequake/music/track02.ogg" },
-        { "from": "lite/id1/music/track03.ogg", "to": "librequake/music/track03.ogg" },
-        { "from": "lite/id1/music/track04.ogg", "to": "librequake/music/track04.ogg" },
-        { "from": "lite/id1/music/track05.ogg", "to": "librequake/music/track05.ogg" },
-        { "from": "lite/id1/music/track06.ogg", "to": "librequake/music/track06.ogg" },
-        { "from": "lite/id1/music/track07.ogg", "to": "librequake/music/track07.ogg" },
-        { "from": "lite/id1/music/track08.ogg", "to": "librequake/music/track08.ogg" },
-        { "from": "lite/id1/music/track09.ogg", "to": "librequake/music/track09.ogg" },
-        { "from": "lite/id1/music/track10.ogg", "to": "librequake/music/track10.ogg" },
-        { "from": "lite/id1/music/track11.ogg", "to": "librequake/music/track11.ogg" }
+        { "from": "lite/id1/pak0.pak", "to": "pak0.pak" },
+        { "from": "lite/id1/pak1.pak", "to": "pak1.pak" },
+        { "from": "lite/id1/music/track02.ogg", "to": "music/track02.ogg" },
+        { "from": "lite/id1/music/track03.ogg", "to": "music/track03.ogg" },
+        { "from": "lite/id1/music/track04.ogg", "to": "music/track04.ogg" },
+        { "from": "lite/id1/music/track05.ogg", "to": "music/track05.ogg" },
+        { "from": "lite/id1/music/track06.ogg", "to": "music/track06.ogg" },
+        { "from": "lite/id1/music/track07.ogg", "to": "music/track07.ogg" },
+        { "from": "lite/id1/music/track08.ogg", "to": "music/track08.ogg" },
+        { "from": "lite/id1/music/track09.ogg", "to": "music/track09.ogg" },
+        { "from": "lite/id1/music/track10.ogg", "to": "music/track10.ogg" },
+        { "from": "lite/id1/music/track11.ogg", "to": "music/track11.ogg" }
       ]
     },
     {
@@ -63,7 +62,7 @@
       "about": "Four arenas of id Software's Quake III Arena, free to play at home under its licence, which comes with it; not for showing in public.",
       "download": 49289300,
       "family": "quake3",
-      "keep": [{ "to": "quake3-demo/pak0.pk3" }]
+      "keep": [{ "to": "pak0.pk3" }]
     },
     {
       "id": "openarena",
@@ -75,20 +74,20 @@
       "url": "https://archive.org/download/openarena-0.8.8/openarena-0.8.8.zip",
       "sha256": "5a8faf7f5b51f351b0a1618c06b6b98a5f1a6758f1d39818de2c87df2a0bac4a",
       "keep": [
-        { "from": "openarena-0.8.8/baseoa/pak0.pk3", "to": "openarena/pak0.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak1-maps.pk3", "to": "openarena/pak1-maps.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak2-players.pk3", "to": "openarena/pak2-players.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak4-textures.pk3", "to": "openarena/pak4-textures.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak5-TA.pk3", "to": "openarena/pak5-TA.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak6-misc.pk3", "to": "openarena/pak6-misc.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak6-patch085.pk3", "to": "openarena/pak6-patch085.pk3" },
-        { "from": "openarena-0.8.8/baseoa/pak6-patch088.pk3", "to": "openarena/pak6-patch088.pk3" }
+        { "from": "openarena-0.8.8/baseoa/pak0.pk3", "to": "pak0.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak1-maps.pk3", "to": "pak1-maps.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak2-players.pk3", "to": "pak2-players.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak4-textures.pk3", "to": "pak4-textures.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak5-TA.pk3", "to": "pak5-TA.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak6-misc.pk3", "to": "pak6-misc.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak6-patch085.pk3", "to": "pak6-patch085.pk3" },
+        { "from": "openarena-0.8.8/baseoa/pak6-patch088.pk3", "to": "pak6-patch088.pk3" }
       ]
     }
   ],
   "drops": [
-    { "place": "module", "label": "a Quake or Quake II game", "contains": "pak0.pak" },
-    { "place": "module", "label": "a Quake 3 game", "contains": "pak0.pk3" },
+    { "place": "new", "label": "a Quake or Quake II game", "contains": "pak0.pak" },
+    { "place": "new", "label": "a Quake 3 game", "contains": "pak0.pk3" },
     { "place": "game", "label": "a Quake map", "name": "\\.bsp$", "magic": [{ "at": 0, "hex": "1d000000" }], "into": "maps", "families": ["quake"] },
     { "place": "game", "label": "a Quake II map", "name": "\\.bsp$", "magic": [{ "at": 0, "hex": "4942535026000000" }], "into": "maps", "families": ["quake2"] },
     { "place": "game", "label": "a Quake 3 map", "name": "\\.bsp$", "magic": [{ "at": 0, "hex": "494253502e000000" }], "into": "maps", "families": ["quake3"] },

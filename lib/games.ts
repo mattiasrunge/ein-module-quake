@@ -1,15 +1,5 @@
 import type { EngineName } from './api.ts';
 
-/**
- * Where the game data is: a folder in the household's shared home, so everyone signed in plays the
- * same games and may add to them. Each folder in it with a `pak0.pak` is a game, as Quake's `id1`
- * and Quake II's `baseq2` are: its paks, maps of its own in `maps/`, and in `music/` the CD's
- * tracks, when it has music. Each with pk3s instead is a Quake 3 game, as its `baseq3` is: its pk3s
- * and the files beside them, its music among them. The free games the module's drop-in offers are
- * fetched here by `games-fetch`; a folder dropped on the Games page is uploaded here.
- */
-export const GAMES = '/groups/users/quake';
-
 /** The folders of a game's own beside its paks that hold what the engines read, as they would in a pak. */
 export const DATA_FOLDERS = ['players', 'maps', 'models', 'sound', 'pics', 'textures', 'sprites', 'env', 'progs', 'gfx'];
 
@@ -77,29 +67,75 @@ export const ENGINE_TITLES: Record<EngineName, string> = { quake: 'Quake', quake
 /** id's `pak0.pak` of Quake 1.06, the shareware episode's and the whole game's alike; `pak1.pak` is the rest of the game. */
 const QUAKE_PAK0_SIZE = 18689235;
 
-/** What each game the list knows is, by its title, for its page. */
-const DESCRIPTIONS: Record<string, string> = {
-  'Quake (shareware)': "Dimension of the Doomed, the first episode of id Software's Quake (1996): a gothic first-person shooter in true 3D, free to play and pass on.",
-  'Quake': "id Software's 1996 first-person shooter: four episodes of gothic, Lovecraftian horror in true 3D, with music by Trent Reznor and Nine Inch Nails.",
-  'Quake II (demo)': "The first three levels of id Software's Quake II (1997): a marine against the cyborg Strogg on their own planet.",
-  'Quake II': "id Software's 1997 first-person shooter: a lone marine on Stroggos, breaking the cyborg Strogg's hold, mission by mission.",
-  'LibreQuake': "Free game data for Quake's engine, made by its community: new levels, monsters, textures and music, played without id's files.",
-  'Quake III Arena (demo)': "Four arenas of id Software's Quake III Arena (1999), the multiplayer shooter: against bots on your own, or each other.",
-  'Quake III Arena': "id Software's 1999 arena shooter: fast multiplayer deathmatch in gothic and space arenas, against bots or each other.",
-  'OpenArena': "A free arena shooter for Quake 3's engine, made by its community: its own arenas, characters, weapons and music, with bots to play against.",
+/**
+ * What is known of a game the list knows, by its title: what it is, for its page, and when it came
+ * out, who made it and published it, and what for, which its node keeps for search.
+ */
+type About = { description: string; year?: number; developer?: string; publisher?: string; platform?: string };
+
+/** What is known of each game the list knows, by its title. */
+const ABOUT: Record<string, About> = {
+  'Quake (shareware)': {
+    description: "Dimension of the Doomed, the first episode of id Software's Quake (1996): a gothic first-person shooter in true 3D, free to play and pass on.",
+    year: 1996,
+    developer: 'id Software',
+    publisher: 'id Software',
+    platform: 'dos',
+  },
+  'Quake': {
+    description: "id Software's 1996 first-person shooter: four episodes of gothic, Lovecraftian horror in true 3D, with music by Trent Reznor and Nine Inch Nails.",
+    year: 1996,
+    developer: 'id Software',
+    publisher: 'GT Interactive',
+    platform: 'dos',
+  },
+  'Quake II (demo)': {
+    description: "The first three levels of id Software's Quake II (1997): a marine against the cyborg Strogg on their own planet.",
+    year: 1997,
+    developer: 'id Software',
+    publisher: 'Activision',
+    platform: 'windows',
+  },
+  'Quake II': {
+    description: "id Software's 1997 first-person shooter: a lone marine on Stroggos, breaking the cyborg Strogg's hold, mission by mission.",
+    year: 1997,
+    developer: 'id Software',
+    publisher: 'Activision',
+    platform: 'windows',
+  },
+  'LibreQuake': {
+    description: "Free game data for Quake's engine, made by its community: new levels, monsters, textures and music, played without id's files.",
+  },
+  'Quake III Arena (demo)': {
+    description: "Four arenas of id Software's Quake III Arena (1999), the multiplayer shooter: against bots on your own, or each other.",
+    year: 1999,
+    developer: 'id Software',
+    publisher: 'Activision',
+    platform: 'windows',
+  },
+  'Quake III Arena': {
+    description: "id Software's 1999 arena shooter: fast multiplayer deathmatch in gothic and space arenas, against bots or each other.",
+    year: 1999,
+    developer: 'id Software',
+    publisher: 'Activision',
+    platform: 'windows',
+  },
+  'OpenArena': {
+    description: "A free arena shooter for Quake 3's engine, made by its community: its own arenas, characters, weapons and music, with bots to play against.",
+  },
 };
 
-/** What the game titled `title` is, when the list knows it. */
-export const descriptionOf = (title: string): string | undefined => DESCRIPTIONS[title];
+/** What is known of the game titled `title`, when the list knows it. */
+export const aboutOf = (title: string): About | undefined => ABOUT[title];
 
-/** The games the list knows by their folder's name, in the order the list has them. */
+/** The games the list knows by their node's name, in the order the list has them. */
 const KNOWN: Record<string, string> = {
   librequake: 'LibreQuake',
   openarena: 'OpenArena',
 };
 
 /**
- * The title of the game in folder `name` played by `engine`, with paks of `sizes` bytes, in their
+ * The title of the game named `name` played by `engine`, with paks of `sizes` bytes, in their
  * order, holding `files`. id's Quake is known by its `pak0.pak`, id's Quake 2 by its first map: the
  * demo's `demo1`, the whole game's `base1`; id's Quake 3 by its arenas: the whole game has
  * `q3dm0`, the demo four of the rest; OpenArena by its first arena, `oa_dm1`.
@@ -119,7 +155,7 @@ export function titleOf(name: string, engine: EngineName, sizes: number[], files
 }
 
 /**
- * The folder the Quake 3 game titled `title`, in the folder `name`, is played in: id's game in
+ * The folder the Quake 3 game titled `title`, named `name`, is played in: id's game in
  * `baseq3` and its demo in `demoq3`, where ioquake3 looks for them; OpenArena in `baseoa`, as its own
  * engine has it; any other in a folder named as its own, which ioquake3 plays as a game of its own.
  */

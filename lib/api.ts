@@ -2,19 +2,19 @@
 export type EngineName = 'quake' | 'quake2' | 'quake3';
 
 /**
- * A game in the games folder, as `quake-games` answers it: what the Games page reads of it (its
- * `GameEntry`), and what the adapter needs to start it: its paks, the files beside them and its
- * music.
+ * A game of Quake's, a game node in `/archive/games`, as `quake-games` answers it: what the Games
+ * page reads of it (its `GameEntry`), and what the adapter needs to start it: its paks, the files
+ * beside them and its music.
  */
 export type InstalledGame = {
-  /** The folder's name, which is also how the game's page and a card remember it. */
+  /** Its node's name, which is also how the game's page, its saves and a card remember it. */
   id: string;
-  /** What the Games page calls it: the game's title when it is one the module knows, else the folder's name. */
+  /** What the Games page calls it: the game's title when it is one the module knows, else its node's name. */
   title: string;
   state: 'installed';
   /** The engine that plays it, which the files in its paks say. */
   family: EngineName;
-  /** The game's folder. */
+  /** The game's node, `/archive/games/<id>`. */
   path: string;
   /** Its engine, its size and whether it has music, as the Games page shows them under its title. */
   detail: string;
@@ -22,17 +22,22 @@ export type InstalledGame = {
   genre: 'Shooter';
   /** What the game is, for a game the module knows, shown under its title on its page. */
   description?: string;
+  /** When a game the module knows came out, who made it and published it, and what for (`dos`, `windows`), which its node keeps. */
+  year?: number;
+  developer?: string;
+  publisher?: string;
+  platform?: string;
   /**
    * Its picture, `coverPath` once it is there: its title art, its console background read out of its
    * paks (a Quake 3 game's an arena's levelshot), written there the first time it is listed, or a
    * frame taken on its page since; none when its paks have none.
    */
   cover?: string;
-  /** `coverPhoto` in its folder, where its picture is kept. */
+  /** `coverPhoto` in its node, where its picture is kept. */
   coverPath: string;
   /**
-   * The folder's paks, in the order the engine loads them: `pak0.pak`, `pak1.pak` and on, as named
-   * in the folder; a Quake 3 game's are its pk3s, by name.
+   * The game's paks, in the order the engine loads them: `pak0.pak`, `pak1.pak` and on, as named
+   * in its node; a Quake 3 game's are its pk3s, by name.
    */
   paks: string[];
   /**
@@ -46,7 +51,7 @@ export type InstalledGame = {
   sizes: number[];
   /**
    * The files beside its paks that the engine reads as if they were in them, by their paths in the
-   * folder: Quake II's demo has its players' models and skins in `players/` rather than in its pak,
+   * node: Quake II's demo has its players' models and skins in `players/` rather than in its pak,
    * and a map dropped on the Games page is in `maps/`.
    */
   files: string[];
@@ -60,9 +65,9 @@ export type InstalledGame = {
   music?: { folder: string; tracks: Record<number, string> };
 };
 
-/** A free game the module fetches with `quake-fetch`, while its folder is not there. */
+/** A free game the module offers, fetched with `games-fetch`, while there is no game by its id. */
 export type OfferedGame = {
-  /** The folder it is fetched into, and what `quake-fetch` takes. */
+  /** The name of the game node it is fetched into, and what `games-fetch quake` takes. */
   id: string;
   title: string;
   state: 'offered';
@@ -74,5 +79,5 @@ export type OfferedGame = {
   download: number;
 };
 
-/** A game as `quake-games` answers it: in the games folder, or offered to fetch. */
+/** A game as `quake-games` answers it: installed, or offered to fetch. */
 export type Game = InstalledGame | OfferedGame;

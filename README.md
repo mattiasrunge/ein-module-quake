@@ -50,7 +50,7 @@ you add a bot to a game in your own browser, the game loads its model at once;
 that waits until it is fetched, at most five seconds, so the bot looks like
 another player for a moment rather than the game standing still.
 
-The module tells the games apart by what their paks hold: a folder of pk3s is a
+The module tells the games apart by what their paks hold: a game of pk3s is a
 Quake 3 game. Its adapter (`ui/adapter.ts`) starts the game's engine, from the
 module's `assets/` directory, in the worker, and hands it to the games module's
 page, which ticks it from `requestAnimationFrame` and draws on a canvas each
@@ -64,33 +64,41 @@ archive.
 
 ## Install
 
-It needs EiN's games module (`games`, 0.3.0-dev.1 or later). As an administrator, open
+It needs EiN's games module (`games`, 0.3.0-dev.7 or later). As an administrator, open
 **Settings → Modules**, choose **Install**, and give
 `https://github.com/mattiasrunge/ein-module-quake` under **From a repository**.
+
+An installation that kept Quake's games in `/groups/users/quake`, a folder each,
+has them moved by the module's setup (`setup.sh`) the first time it runs: each
+folder with a `pak0.pak` or pk3s becomes a game in `/archive/games` by the
+folder's name, so its saves and the players' favourites stay its own, and the
+bots' areas move to `/var/lib/games/quake/bots`. The folder goes once it is
+empty.
 
 The games are on the **Games** page, under Browse in the sidebar, a card each.
 The module comes with no games. Until they are there, the Games page offers
 five free ones under **Free to fetch**, each with a **Fetch** button for an
 administrator (EiN lets only the administrator fetch from the internet) that
 downloads it from where its makers published it, checks it against the
-release's SHA-256 and puts it in a folder of its own:
+release's SHA-256 and makes it a game of its own in `/archive/games`, named as
+the offer (`shareware`, `quake2-demo`, `librequake`, `quake3-demo`,
+`openarena`):
 
 - **Quake (shareware)**: the first episode of id Software's Quake 1.06, which id
   let anyone play and pass on unchanged. The list has it first.
 - **Quake II (demo)**: the demo of id Software's Quake II 3.14, the first three
   levels of its first unit, which id let anyone play and pass on free of charge
-  with its licence. The licence is beside it, `license.txt` in its folder: it is
+  with its licence. The licence is beside it, `license.txt` in the game: it is
   for playing at home, not for showing in public. Its players' models and skins
   are beside its pak, in `players/`, which the game loads as if they were in it;
-  without them other players are not drawn. A demo fetched before this module
-  brought them gets them with `games-fetch quake quake2-demo` again.
+  without them other players are not drawn.
 - **LibreQuake**: [LibreQuake](https://github.com/lavenderdotpet/LibreQuake)'s
   free game data for Quake's engine, its lite release, the one made for the
   original engine. With it comes its music.
 - **Quake III Arena (demo)**: the demo of id Software's Quake III Arena, four
   of its arenas, which id let anyone copy and pass on free of charge and not
-  for profit with its licence. The licence is beside it, `license.txt` in its
-  folder. Its own game code is older than ioquake3 runs, so it is played with
+  for profit with its licence. The licence is beside it, `license.txt` in the
+  game. Its own game code is older than ioquake3 runs, so it is played with
   ioquake3's, built from its source with the engine (`assets/quake3-game.pk3`),
   as ioquake3 says to, which notes that the demo's bot files do not wholly match
   it.
@@ -403,8 +411,9 @@ they open no doors, and a cooperative game has no bots.
 The bots of Quake and Quake II go by a map's areas, which Quake III's map
 compiler, bspc, makes from it the first time the map is played
 (`assets/bspc.wasm`), in a second or ten for id's maps and a minute or more for
-the largest of Quake's BSP2 maps, and which are kept in the game's folder, in
-`.bots`, under the map's name; the routes between them are worked out as the
+the largest of Quake's BSP2 maps, and which are kept in the module's data
+folder, `/var/lib/games/quake/bots/<game>`, under the map's name, as they are
+made again when they are gone; the routes between them are worked out as the
 map loads, in under a second. The hosted map's are made before its server
 starts; those of the maps its levels' exits lead to are made one at a time
 while it runs, nearest first, so a game reaching a map whose areas are still
@@ -432,8 +441,9 @@ player stands still in the game, and the server drops them after a while
 (Quake II's after two minutes, Quake's after five).
 
 An administrator starts the service with `service start quake-server`; it runs
-until it is stopped. The hosted games are in each game's folder, in
-`.servers`, a folder each with its `server.json` and its `socket`; the service
+until it is stopped. The hosted games are in each game's `.servers`, which the
+games module links to `/var/lib/games/servers/<game>`, a folder each with its
+`server.json` and its `socket`; the service
 empties them when it starts, since no game outlives it.
 
 ### Someone without an account
@@ -442,13 +452,14 @@ empties them when it starts, since no game outlives it.
 someone without an account here: they open it in their browser and play the
 game, alone or on a server of it that runs here, under the name they give in the
 game. Nothing of theirs is kept. It is the games module's share link (its
-documentation has the rest); `quake-games <folder>` lists the game in that
-folder alone, which is all they read.
+documentation has the rest); `quake-games <path>` lists the game at that path
+in `/archive/games` alone, which is all they read.
 
 ### In the terminal
 
 The games module's commands host, list, join and stop the games, of this module
-as of any other; a game is the module's name and the game's folder:
+as of any other; a game is the module's name and the game's id, its node's name
+in `/archive/games`:
 
 | Command                                                                                          | What it does                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -496,8 +507,9 @@ Quake III plays no demos when nobody plays, so its card shows its main menu.
 
 A game is a folder of paks, as Quake's `id1` and Quake II's `baseq2` are:
 `pak0.pak`, and `pak1.pak` and on when it has them. Drag the folder from your
-computer and drop it anywhere on the Games page; it is uploaded, paks and all,
-and appears as a card under the folder's name.
+computer and drop it anywhere on the Games page; it becomes a game of its own in
+`/archive/games`, named as the folder (`id1`), its paks and all uploaded into
+it, and appears as a card.
 
 The Games page's **?** (**How to add games**) says the same in short: which
 folders, files and music the module takes (`etc/games.d/help.md`).
@@ -510,18 +522,18 @@ it goes into when more than one could take it:
   game's. **Play on a map** and **Start server**
   then offer it. Quake's shareware episode plays only the maps in its paks, so
   give a map to the whole game or to LibreQuake.
-- another pak, `pak1.pak` and on, into a game's folder.
-- a pk3 into a Quake III game's folder: a map someone made comes as one, with
-  its textures and levelshot, and Quake III loads every pk3 in the folder.
-- a folder called `music` into a game's folder (below).
+- another pak, `pak1.pak` and on, into a game.
+- a pk3 into a Quake III game: a map someone made comes as one, with its
+  textures and levelshot, and Quake III loads every pk3 in the game.
+- a folder called `music` into a game (below).
 
-Which engine plays it, the paks say: a folder of pk3s and no `pak0.pak` is a
+Which engine plays it, the paks say: a game of pk3s and no `pak0.pak` is a
 Quake III game; a game whose paks have Quake II's pictures (`pics/`), wall
 textures (`.wal`), models (`.md2`) or players' skins (`players/`) is a Quake II
 game, and any other a Quake one.
 
 - id's whole Quake: drop the `id1` folder of your Quake 1.06. The list calls a
-  folder with id's `pak0.pak` and a `pak1.pak` **Quake**.
+  game with id's `pak0.pak` and a `pak1.pak` **Quake**.
 - To make the shareware episode the whole game, drop the whole game's `pak1.pak`
   on the Games page and choose the shareware episode: id's `pak0.pak` is the same
   in both.
@@ -543,11 +555,10 @@ game, and any other a Quake one.
 Quake III plays its music from files in its pk3s, so it needs nothing here.
 Quake and Quake II played their music from the CD's audio tracks. To play the
 CD's music, or any other, with a game, put the tracks in a `music` folder in the
-game's own, `/groups/users/quake/<game>/music`: drop the folder on the Games page
+game, `/archive/games/<game>/music`: drop the folder on the Games page
 and choose the game, or copy it there with EiN's files or `scp`. Ogg, MP3, or
 whatever else the browser plays. The game's card then says **music**. A game without its own music plays none: the
-shareware episode and Quake II's demo have none until you add it. The shareware
-episode and the whole game share a folder, so its music is both's.
+shareware episode and Quake II's demo have none until you add it.
 
 A track is known by the number its file's name starts with, after `track` or
 not: `track02.ogg`, `02 - Quake.mp3`, `Track 2.mp3`. The games ask for the
@@ -559,10 +570,11 @@ otherwise, the artist's name say, in EiN's file browser.
 Mods that need a game under them (`-game` in Quake, `game` in Quake II) are not
 played yet.
 
-The games are kept in `/groups/users/quake`, the household's shared folder, so
-everyone with an account plays the same ones and may add to them, and they stay
-when the module is updated or installed again. The folder's `processing`
-attribute is empty, so EiN's media pipelines leave the music alone. **Delete
+Each game is a game node of its own in `/archive/games`, so everyone with an
+account plays the same ones and may add to them, and they stay when the module
+is updated or installed again; EiN's media pipelines leave them alone, music and
+all. What is known of a game the module knows, its title, year, developer and
+publisher, is kept on its node, which search finds it by. **Delete
 game**, in the ⋮ menu of the game's page, deletes it for everyone; one of the
 free ones is offered again once it is gone.
 
@@ -571,8 +583,8 @@ paks, maps and music, and the free ones not fetched yet; `games-list` lists them
 with every other game module's. `games-fetch quake` with `shareware`,
 `quake2-demo`, `librequake`, `quake3-demo` or `openarena` fetches one of the free
 ones, as **Fetch** does, as the module's drop-in offers them (`offers`); it
-downloads and unpacks the release in a hidden folder of the games folder,
-`.fetch-<game>`, which it removes once the game is in its own. Quake III's demo,
+downloads and unpacks the release in a hidden folder in `/var/lib/games`, which
+it removes once the game is in its node. Quake III's demo,
 a shell script with a tar after it, it hands to `quake-fetch`.
 
 ## Sound
@@ -594,7 +606,8 @@ them, and **music** turns the music on and off.
 | Path                                                                              | What it is for                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mod.json`                                                                        | The manifest: the games module it needs, and the routes of a game's page and the dashboard card.                                                                                                                                                                                                                                              |
-| `etc/games.d/games.json`                                                          | What the games module knows of the module: its title, icon and route, its list and fetch commands, its games folder, the files it takes when dropped, and how its games are played together.                                                                                                                                                  |
+| `setup.sh`                                                                        | Run at each setup: moves the games of an installation that kept them in `/groups/users/quake` into `/archive/games`, once.                                                                                                                                                                                                                    |
+| `etc/games.d/games.json`                                                          | What the games module knows of the module: its title, icon and route, its list and fetch commands, the free games it offers, the files it takes when dropped, and how its games are played together.                                                                                                                                          |
 | `etc/games.d/help.md`                                                             | How to add games, their music and maps, which the Games page's **?** shows.                                                                                                                                                                                                                                                                   |
 | `ui/pages/game.tsx`                                                               | A game's page, `/games/quake/<game>`: the games module's page for a game, with the module's adapter.                                                                                                                                                                                                                                          |
 | `ui/cards/demo.tsx`                                                               | The dashboard card, offered in `etc/dashboard.d/cards.json`: the games module's demo card, a game running its demos.                                                                                                                                                                                                                          |
@@ -609,14 +622,14 @@ them, and **music** turns the music on and off.
 | `ui/quake/players.ts`                                                             | Quake III's players' models and sounds, found in the game's pk3s and fetched in the background as the engine names them.                                                                                                                                                                                                                      |
 | `ui/quake/pad.tsx`                                                                | The keys' drawing the games page shows: the player's binds on the keyboard and the mouse.                                                                                                                                                                                                                                                     |
 | `bin/quake-games`                                                                 | Lists the games with their titles, engines, title art, paks, maps and music, and the free ones not fetched yet, for the Games page, a game's page and the card's choice of game.                                                                                                                                                              |
-| `lib/games.ts`, `lib/api.ts`                                                      | Where the games are, which engine plays a game, its maps and music, the games known by name, the free games offered, and the shape `quake-games` answers in.                                                                                                                                                                                  |
-| `lib/catalog.ts`                                                                  | Reads the games folder: each game's paks, the files beside them, and what `quake-games` says of it.                                                                                                                                                                                                                                           |
+| `lib/games.ts`, `lib/api.ts`                                                      | Which engine plays a game, its maps and music, the games known by name, the free games offered, and the shape `quake-games` answers in.                                                                                                                                                                                                       |
+| `lib/catalog.ts`                                                                  | Reads Quake's game nodes: each game's paks, the files beside them, and what `quake-games` says of it.                                                                                                                                                                                                                                         |
 | `lib/cover.ts`                                                                    | Decodes a game's title art out of its console background, Quake's with its palette, Quake II's a PCX, reading only those, as a PNG, and a Quake 3 game's levelshot, as the game's `coverPhoto`.                                                                                                                                               |
 | `lib/paks.ts`                                                                     | Reads a pak's header and directory and the files in it, and packs a pak.                                                                                                                                                                                                                                                                      |
 | `lib/pk3.ts`                                                                      | Reads a pk3's central directory and the files in it, and trims a pk3 to the files a Quake III server reads.                                                                                                                                                                                                                                   |
-| `bin/quake-fetch`                                                                 | Fetches Quake III Arena's demo into the games folder for `games-fetch`, which fetches the other free games itself.                                                                                                                                                                                                                            |
+| `bin/quake-fetch`                                                                 | Fetches Quake III Arena's demo as a game of its own for `games-fetch`, which fetches the other free games itself.                                                                                                                                                                                                                             |
 | `bin/quake-server`, `services/quake-server/`                                      | The service that runs the hosted games with the games module's `GameServers`: `lib/server.ts` runs each server in a worker of its own with the games module's `startWasmServer`.                                                                                                                                                              |
-| `lib/bspc.ts`, `lib/bspc-worker.ts`                                               | A Quake or Quake II map's areas for its bots, made by bspc in a worker of its own the first time the map is played, and kept in the game's `.bots` folder; a running server is given those of the maps its levels' exits lead to.                                                                                                             |
+| `lib/bspc.ts`, `lib/bspc-worker.ts`                                               | A Quake or Quake II map's areas for its bots, made by bspc in a worker of its own the first time the map is played, and kept in `/var/lib/games/quake/bots`; a running server is given those of the maps its levels' exits lead to.                                                                                                           |
 | `engine/quakegeneric_ein.c`                                                       | quakegeneric's platform layer for the page: the frame, keys, mouse, start-up, and whether a menu is up and the frame fullscreen.                                                                                                                                                                                                              |
 | `engine/gl_main.c`                                                                | Quake's WebGL 2 renderer: the context on the worker's canvas, the view, and the last pass with the 2D, the shifts and the gamma.                                                                                                                                                                                                              |
 | `engine/gl_world.c`                                                               | The WebGL renderer's world and brush models: their surfaces, lightmaps, water and sky.                                                                                                                                                                                                                                                        |
@@ -766,7 +779,7 @@ and reload the browser; after a change to `mod.json`,
 `mod setup quake`. A file in `assets/` is read as it is.
 
 The smoke test wants a running EiN with the games module, this one and a game
-(`--game`, the shareware episode's folder when not given), Google Chrome, and
+(`--game`, the shareware episode's id when not given), Google Chrome, and
 Node 22 or later:
 
     EIN_PASSWORD=... CHROME=/usr/bin/google-chrome node test/smoke.mjs --game shareware --out /some/directory

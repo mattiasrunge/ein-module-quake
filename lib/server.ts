@@ -8,13 +8,13 @@
  * hosted map's as it starts and those of the maps its levels' exits lead to as it runs.
  */
 import type { Command } from '@ein/client';
-import type { ServerInfo } from '@games/api';
+import { gamePath, type ServerInfo } from '@games/api';
 import type { HostedGame, ServerEngine, ServerIo } from '@games/host';
 import { startWasmServer } from '@games/wasm-server';
 import type { EngineName } from './api.ts';
 import { mapAreas, supplyAreas } from './bspc.ts';
 import { gameFiles } from './catalog.ts';
-import { gamedirOf, GAMES } from './games.ts';
+import { gamedirOf } from './games.ts';
 import { openReader, packPak, PAK_HEADER_SIZE, pakDirectory, pakEntries, pakFiles, readWhole } from './paks.ts';
 import { trimPk3 } from './pk3.ts';
 
@@ -242,12 +242,12 @@ async function start(cmd: Command, info: ServerInfo, io: ServerIo): Promise<Host
 }
 
 /**
- * The maps of the game in the folder `game`, read from its paks and its folder when asked for, as
- * Quake's and Quake II's file systems find them: the last pak that has one, else the folder. The paks' bytes
+ * The maps of the game named `game`, read from its paks and its node when asked for, as
+ * Quake's and Quake II's file systems find them: the last pak that has one, else the node. The paks' bytes
  * the server was given are its own by then.
  */
 async function gameMaps(cmd: Command, game: string): Promise<{ has(map: string): boolean; read(map: string): Promise<Uint8Array | undefined> }> {
-  const folder = `${GAMES}/${game}`;
+  const folder = gamePath(game);
   const found = await gameFiles(cmd, folder);
   const where = new Map<string, () => Promise<Uint8Array>>();
   for (const pak of found.paks) {
@@ -299,15 +299,15 @@ function mapFile(paks: Files, files: Files, name: string): Uint8Array | undefine
 }
 
 /**
- * The paks of the game in the folder `game` under the names its server loads them by: Quake's and
+ * The paks of the game `info` hosts under the names its server loads them by: Quake's and
  * Quake II's as `pak<N>.pak`, each without its files `spec.unread` matches (left out when none is
  * left), or whole without it;
  * Quake 3's pk3s under their own names, each with only the files `spec.reads` matches, and the
  * module's own `spec.extra` gives for the game. And the files beside them the server reads, by
- * their paths in the folder.
+ * their paths in its node.
  */
 async function gameData(cmd: Command, info: ServerInfo, { unread, reads, extra }: ServerSpec): Promise<{ paks: Files; files: Files }> {
-  const folder = `${GAMES}/${info.game}`;
+  const folder = gamePath(info.game);
   const found = await gameFiles(cmd, folder);
   if (found.paks.length === 0) throw new Error(`${info.game} has no paks`);
   const skipped = (name: string) => reads ? !reads.test(name.toLowerCase()) : !!unread?.test(name.toLowerCase());

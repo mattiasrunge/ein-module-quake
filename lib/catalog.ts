@@ -1,9 +1,10 @@
 import type { Command, NodeAttrs } from '@ein/client';
 import { coverPathOf, keepCover } from '@games/cover';
+import { gameNodes } from '@games/nodes';
 import { offeredGames } from '@games/offers';
 import type { EngineName, Game, InstalledGame, OfferedGame } from './api.ts';
 import { coverOf, quake3CoverOf } from './cover.ts';
-import { byRank, DATA_FOLDERS, descriptionOf, ENGINE_TITLES, engineOf, gamedirOf, GAMES, mapsOf, PAK_FILE, PK3_FILE, QUAKE3_FOLDERS, titleOf, tracksOf } from './games.ts';
+import { aboutOf, byRank, DATA_FOLDERS, ENGINE_TITLES, engineOf, gamedirOf, mapsOf, PAK_FILE, PK3_FILE, QUAKE3_FOLDERS, titleOf, tracksOf } from './games.ts';
 import { arenaTitles, bspTitles } from './maps.ts';
 import { type PakEntry, pakFiles } from './paks.ts';
 import type { Pk3Entry } from './pk3-entries.ts';
@@ -54,10 +55,15 @@ export async function gameFiles(cmd: Command, folder: string): Promise<{ paks: s
 const sizeText = (bytes: number): string =>
   bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} kB`;
 
-/** The game in the folder `name` of `GAMES`, as `quake-games` lists it; undefined when it is no game, a folder without paks. */
-async function readGame(cmd: Command, name: string): Promise<InstalledGame | undefined> {
+/**
+ * The game named `name`, its node at `path`, as `quake-games` lists it; undefined when it is no game
+ * yet, a node without paks. A game with a `pak0.pak` is Quake's or Quake II's, as Quake's `id1` and
+ * Quake II's `baseq2` are: its paks, maps of its own in `maps/`, and in `music/` the CD's tracks,
+ * when it has music. A game with pk3s instead is a Quake 3 game, as its `baseq3` is: its pk3s and
+ * the files beside them, its music among them.
+ */
+async function readGame(cmd: Command, name: string, path: string): Promise<InstalledGame | undefined> {
   const vfs = cmd.sys.vfs;
-  const path = `${GAMES}/${name}`;
   const { paks, files, quake3 } = await gameFiles(cmd, path);
   if (paks.length === 0) return undefined;
   const sizes = await Promise.all(paks.map(async (pak) => (await vfs.get<NodeAttrs & { size?: number }>(cmd.access, `${path}/${pak}`)).attrs.size ?? 0));
@@ -83,7 +89,7 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
   const mapTitles = Object.fromEntries(maps.filter((map) => titled[map.toLowerCase()]).map((map) => [map, titled[map.toLowerCase()]]));
   const title = titleOf(name, engine, sizes, inPaks);
   const cover = await keepCover(cmd, path, () => quake3 ? quake3CoverOf(cmd, zipped, maps) : coverOf(cmd, engine, read));
-  const description = descriptionOf(title);
+  const about = aboutOf(title);
   return {
     id: name,
     title,
@@ -92,7 +98,7 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
     path,
     genre: 'Shooter',
     detail: quake3 ? `${ENGINE_TITLES[engine]} · ${sizeText(size)} · ${maps.length} maps` : `${ENGINE_TITLES[engine]} · ${sizeText(size)} · ${music ? 'music' : 'no music'}`,
-    ...(description ? { description } : {}),
+    ...about,
     ...(cover ? { cover } : {}),
     coverPath: coverPathOf(path),
     paks,
@@ -110,20 +116,17 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
 }
 
 /**
- * The games in `GAMES`, id's first, then the free games the module offers whose folders are not
- * there, as `quake-games` lists them. With `only`, a game's folder in `GAMES` as `games-of` gives it, below `GAMES` and not hidden, that game alone, or
- * none when it is no game: what someone who opened a share link to it reads, who may not list `GAMES`.
+ * Quake's games, its game nodes, id's first, then the free games the module offers that are not
+ * there, as `quake-games` lists them. With `only`, a game's path, as `games-of` gives it, that game
+ * alone, or none when it is no game of Quake's: what someone who opened a share link to it reads, who
+ * may not list the games.
  */
 export async function findGames(cmd: Command, only?: string): Promise<Game[]> {
+  const nodes = await gameNodes(cmd, 'quake', only);
   if (only !== undefined) {
-    const name = only.slice(GAMES.length + 1);
-    if (!name || name.includes('/')) return [];
-    const game = await readGame(cmd, name).catch(() => undefined);
+    const game = nodes[0] && await readGame(cmd, nodes[0].name, nodes[0].path).catch(() => undefined);
     return game ? [game] : [];
   }
-  // No folder yet is no games yet: a fetch or a drop makes it.
-  const children = await cmd.sys.vfs.children(cmd.access, GAMES).catch(() => []);
-  const folders = children.filter((child) => child.node.type === 'directory' && !child.name.startsWith('.')).map((child) => child.name);
-  const installed = (await Promise.all(folders.map((name) => readGame(cmd, name)))).filter((game) => game !== undefined).sort(byRank);
+  const installed = (await Promise.all(nodes.map((node) => readGame(cmd, node.name, node.path)))).filter((game) => game !== undefined).sort(byRank);
   return [...installed, ...await offeredGames(cmd, 'quake') as OfferedGame[]];
 }

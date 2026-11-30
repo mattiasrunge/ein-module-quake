@@ -20,6 +20,7 @@
     "@games/keyboard": "../games/ui/keyboard.tsx",
     "@games/layout": "../games/ui/layout.ts",
     "@games/net": "../games/lib/net.ts",
+    "@games/nodes": "../games/lib/nodes.ts",
     "@games/offers": "../games/lib/offers.ts",
     "@games/page": "../games/ui/page.tsx",
     "@games/png": "../games/lib/png.ts",

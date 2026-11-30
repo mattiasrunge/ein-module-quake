@@ -1,4 +1,5 @@
-Drop the game's folder. Its paks say which engine plays it.
+Drop the game's folder: it becomes a game of its own, named as the folder.
+Its paks say which engine plays it.
 
 #### Quake
 
