@@ -9,6 +9,7 @@
     {
       "id": "shareware",
       "title": "Quake (shareware)",
+      "genre": "Shooter",
       "about": "The first episode of id Software's Quake, free to play and pass on.",
       "download": 8990046,
       "family": "quake",
@@ -19,6 +20,7 @@
     {
       "id": "quake2-demo",
       "title": "Quake II (demo)",
+      "genre": "Shooter",
       "about": "The first three levels of id Software's Quake II, free to play at home under its licence, which comes with it; not for showing in public.",
       "download": 39015499,
       "family": "quake2",
@@ -33,6 +35,7 @@
     {
       "id": "librequake",
       "title": "LibreQuake",
+      "genre": "Shooter",
       "about": "Free game data for Quake's engine, with its music.",
       "download": 55987573,
       "family": "quake",
@@ -56,6 +59,7 @@
     {
       "id": "quake3-demo",
       "title": "Quake III Arena (demo)",
+      "genre": "Shooter",
       "about": "Four arenas of id Software's Quake III Arena, free to play at home under its licence, which comes with it; not for showing in public.",
       "download": 49289300,
       "family": "quake3",
@@ -64,6 +68,7 @@
     {
       "id": "openarena",
       "title": "OpenArena",
+      "genre": "Shooter",
       "about": "A free arena shooter for Quake 3's engine, with its maps, bots and music.",
       "download": 425189255,
       "family": "quake3",

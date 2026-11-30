@@ -18,6 +18,8 @@ export type InstalledGame = {
   path: string;
   /** Its engine, its size and whether it has music, as the Games page shows them under its title. */
   detail: string;
+  /** Its genre on the Games page: `Shooter`, as libretro's database names Quake's. */
+  genre: 'Shooter';
   /** What the game is, for a game the module knows, shown under its title on its page. */
   description?: string;
   /**
@@ -65,6 +67,8 @@ export type OfferedGame = {
   title: string;
   state: 'offered';
   family: EngineName;
+  /** Its genre on the Games page, as its offer in the drop-in says it. */
+  genre?: string;
   /** What it is, and the bytes fetching it downloads. */
   about: string;
   download: number;

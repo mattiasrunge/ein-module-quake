@@ -89,6 +89,7 @@ async function readGame(cmd: Command, name: string): Promise<InstalledGame | und
     state: 'installed',
     family: engine,
     path,
+    genre: 'Shooter',
     detail: quake3 ? `${ENGINE_TITLES[engine]} · ${sizeText(size)} · ${maps.length} maps` : `${ENGINE_TITLES[engine]} · ${sizeText(size)} · ${music ? 'music' : 'no music'}`,
     ...(description ? { description } : {}),
     ...(cover ? { cover } : {}),
