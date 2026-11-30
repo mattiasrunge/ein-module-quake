@@ -329,8 +329,8 @@ has played on for five minutes stops by itself.
 The game's own **Multiplayer** menu sets who you are in a game: your name, and
 your colours in Quake or your model and skin in Quake II (**player setup**,
 beside the keys you play together with). It also finds the servers of the game
-that run here, as on a home network: in Quake, **Join a Game** > **Search for
-local games**; in Quake II, **join network server** > **refresh server list**;
+that run here, as on a home network: in Quake, **Join a Game** searches for
+them at once and lists them, **Space** searches again; in Quake II, **join network server** > **refresh server list**;
 in Quake III, the server browser's **LAN** list. Each is at an address of its
 own, `10.66.1.1` and on, which `connect` in the console takes as well. Starting
 a server is the page's: a server started in the game would run in your browser,

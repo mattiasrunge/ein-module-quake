@@ -66,9 +66,9 @@ RUN git -C /src apply /src/long-strings.patch
 COPY connect.patch /src/
 RUN git -C /src apply /src/connect.patch
 
-# Games are joined and started from EiN's page, so the main menu's Multiplayer opens the player's
-# setup, name and colours, and Escape there goes back to the main menu: the menu of joining and
-# starting a game is not shown.
+# Games are started from EiN's page, so Multiplayer has Join a Game and Setup, without New Game.
+# Join a Game searches at once for the servers EiN runs and lists them, as no address a player types
+# reaches one; leaving the list, or finding none, goes back to Multiplayer.
 COPY menu.patch /src/
 RUN git -C /src apply /src/menu.patch
 

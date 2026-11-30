@@ -1,13 +1,11 @@
 diff --git a/source/menu.c b/source/menu.c
-index 7fd32d6..9a7ef2f 100644
+index 7fd32d6..4535415 100644
 --- a/source/menu.c
 +++ b/source/menu.c
-@@ -603,12 +603,20 @@ void M_Save_Key (int k)
+@@ -603,12 +603,18 @@ void M_Save_Key (int k)
  int	m_multiplayer_cursor;
  #define	MULTIPLAYER_ITEMS	3
  
-+extern int m_net_cursor;
-+
 +// Games are started from EiN's page, so New Game, which would host one in
 +// the player's own tab where nobody reaches it, is passed over: the menu is
 +// Join a Game, which searches for and joins the servers EiN runs, and Setup.
@@ -23,7 +21,7 @@ index 7fd32d6..9a7ef2f 100644
  }
  
  
-@@ -642,13 +650,17 @@ void M_MultiPlayer_Key (int key)
+@@ -642,13 +648,17 @@ void M_MultiPlayer_Key (int key)
  
  	case K_DOWNARROW:
  		S_LocalSound ("misc/menu1.wav");
@@ -43,7 +41,7 @@ index 7fd32d6..9a7ef2f 100644
  			m_multiplayer_cursor = MULTIPLAYER_ITEMS - 1;
  		break;
  
-@@ -657,13 +669,12 @@ void M_MultiPlayer_Key (int key)
+@@ -657,13 +667,10 @@ void M_MultiPlayer_Key (int key)
  		switch (m_multiplayer_cursor)
  		{
  		case 0:
@@ -54,21 +52,28 @@ index 7fd32d6..9a7ef2f 100644
 -		case 1:
 -			if (serialAvailable || ipxAvailable || tcpipAvailable)
 -				M_Menu_Net_f ();
-+			// The network is EiN's alone, as TCP/IP: its menu searches and joins.
++			// The network is EiN's alone, and only its servers are on it: they
++			// are searched for at once, as no address a player types reaches one.
 +			if (tcpipAvailable)
-+			{
-+				m_net_cursor = 3;
-+				M_Menu_LanConfig_f ();
-+			}
++				M_Menu_Search_f ();
  			break;
  
  		case 2:
-@@ -2195,7 +2206,7 @@ void M_LanConfig_Key (int key)
- 	switch (key)
+@@ -2807,7 +2814,7 @@ void M_Search_Draw (void)
+ 	if ((realtime - searchCompleteTime) < 3.0)
+ 		return;
+ 
+-	M_Menu_LanConfig_f ();
++	M_Menu_MultiPlayer_f ();
+ }
+ 
+ 
+@@ -2879,7 +2886,7 @@ void M_ServerList_Key (int k)
+ 	switch (k)
  	{
  	case K_ESCAPE:
--		M_Menu_Net_f ();
+-		M_Menu_LanConfig_f ();
 +		M_Menu_MultiPlayer_f ();
  		break;
  
- 	case K_UPARROW:
+ 	case K_SPACE:
