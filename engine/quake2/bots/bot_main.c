@@ -1183,8 +1183,12 @@ static void
 BotLoadRoutes(void)
 {
 	hunkblock_t *old;
+	char value[16];
 	int steps, i;
 
+	// the entities of the map a game at this skill has
+	Com_sprintf(value, sizeof(value), "%d", (int)skill->value);
+	botlib->BotLibVarSet("skill", value);
 	old = hunk;
 	hunk = NULL;
 	mapready = botlib->BotLibLoadMap(mapname) == BLERR_NOERROR;

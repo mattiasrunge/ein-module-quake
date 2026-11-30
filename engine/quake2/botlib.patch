@@ -1,5 +1,5 @@
 diff --git a/code/botlib/be_aas_main.c b/code/botlib/be_aas_main.c
-index 88dfc68..283ab7c 100644
+index 88dfc68..3d9e6ab 100644
 --- a/code/botlib/be_aas_main.c
 +++ b/code/botlib/be_aas_main.c
 @@ -119,7 +119,13 @@ void AAS_ContinueInit(float time)
@@ -17,22 +17,44 @@ index 88dfc68..283ab7c 100644
  		//optimize the AAS data
  		if ((int)LibVarValue("aasoptimize", "0")) AAS_Optimize();
 diff --git a/code/botlib/be_aas_reach.c b/code/botlib/be_aas_reach.c
-index 0124bfd..d977fea 100644
+index 0124bfd..579e443 100644
 --- a/code/botlib/be_aas_reach.c
 +++ b/code/botlib/be_aas_reach.c
-@@ -281,6 +281,93 @@ int AAS_GetJumpPadInfo(int ent, vec3_t areastart, vec3_t absmins, vec3_t absmaxs
+@@ -281,6 +281,114 @@ int AAS_GetJumpPadInfo(int ent, vec3_t areastart, vec3_t absmins, vec3_t absmaxs
  	velocity[2] = time * gravity;
  	return qtrue;
  } //end of the function AAS_GetJumpPadInfo
 +#ifdef EIN
++//===========================================================================
++// whether the game has the map's entity: Quake and Quake II leave out of a
++// deathmatch those marked not for one (SPAWNFLAG_NOT_DEATHMATCH) and out of
++// other games those marked not for its skill (SPAWNFLAG_NOT_EASY, _MEDIUM
++// and _HARD)
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++static int AAS_EntityInGame(int ent)
++{
++	int spawnflags, skill;
++
++	spawnflags = 0;
++	AAS_IntForBSPEpairKey(ent, "spawnflags", &spawnflags);
++	if (LibVarValue("deathmatch", "0")) return !(spawnflags & 2048);
++	skill = (int) LibVarValue("skill", "1");
++	if (skill <= 0) return !(spawnflags & 256);
++	if (skill == 1) return !(spawnflags & 512);
++	return !(spawnflags & 1024);
++} //end of the function AAS_EntityInGame
 +//===========================================================================
 +// Quake II's jump pad (SP_trigger_push): a push along its angle, straight
 +// up for -1 and down for -2, at ten times its speed, 1000 when it has none,
 +// which sets the velocity of whoever is in the trigger each frame. So the
 +// jump begins where the player leaves the trigger, `jumpstart`, and the
 +// bot goes for `areastart`, the floor below its middle. Pushes that happen
-+// once, that the game has not in a deathmatch, and those faster than Quake
-+// II's movement holds (its velocity is in eighths, in a short) are none.
++// once, that the game has not, and those faster than Quake II's movement
++// holds (its velocity is in eighths, in a short) are none.
 +//
 +// Parameter:			-
 +// Returns:				-
@@ -50,8 +72,7 @@ index 0124bfd..d977fea 100644
 +	AAS_IntForBSPEpairKey(ent, "spawnflags", &spawnflags);
 +	//PUSH_ONCE
 +	if (spawnflags & 1) return qfalse;
-+	//SPAWNFLAG_NOT_DEATHMATCH
-+	if ((spawnflags & 2048) && LibVarValue("deathmatch", "0")) return qfalse;
++	if (!AAS_EntityInGame(ent)) return qfalse;
 +	speed = 0;
 +	AAS_FloatForBSPEpairKey(ent, "speed", &speed);
 +	if (!speed) speed = 1000;
@@ -114,7 +135,7 @@ index 0124bfd..d977fea 100644
  //===========================================================================
  //
  // Parameter:			-
-@@ -291,7 +378,7 @@ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs)
+@@ -291,7 +399,7 @@ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs)
  {
  	int ent, bot_visualizejumppads, bestareanum;
  	float volume, bestareavolume;
@@ -123,7 +144,7 @@ index 0124bfd..d977fea 100644
  	vec3_t absmins, absmaxs, velocity;
  	aas_clientmove_t move;
  	aas_link_t *areas, *link;
-@@ -309,7 +396,12 @@ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs)
+@@ -309,7 +417,12 @@ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs)
  		if (!AAS_ValueForBSPEpairKey(ent, "classname", classname, MAX_EPAIRKEY)) continue;
  		if (strcmp(classname, "trigger_push")) continue;
  		//
@@ -136,7 +157,7 @@ index 0124bfd..d977fea 100644
  		//get the areas the jump pad brush is in
  		areas = AAS_LinkEntityClientBBox(absmins, absmaxs, -1, PRESENCE_CROUCH);
  		for (link = areas; link; link = link->next_area)
-@@ -327,7 +419,7 @@ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs)
+@@ -327,7 +440,7 @@ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs)
  		//
  		VectorSet(cmdmove, 0, 0, 0);
  		Com_Memset(&move, 0, sizeof(aas_clientmove_t));
@@ -145,7 +166,7 @@ index 0124bfd..d977fea 100644
  								velocity, cmdmove, 0, 30, 0.1f, bboxmins, bboxmaxs, bot_visualizejumppads);
  		if (move.frames < 30)
  		{
-@@ -2750,10 +2842,34 @@ void AAS_Reachability_Teleport(void)
+@@ -2750,10 +2863,37 @@ void AAS_Reachability_Teleport(void)
  	aas_clientmove_t move;
  	aas_trace_t trace;
  	aas_link_t *areas, *link;
@@ -156,6 +177,9 @@ index 0124bfd..d977fea 100644
  		if (!AAS_ValueForBSPEpairKey(ent, "classname", classname, MAX_EPAIRKEY)) continue;
 +		pointteleporter = qfalse;
 +#ifdef EIN
++		//a deathmatch's teleporter may stand where a lift runs in other
++		//games
++		if (!AAS_EntityInGame(ent)) continue;
 +		//Quake II's teleporter is a point entity, the pad, whose trigger is
 +		//a box above it (SP_misc_teleporter), in no teleporter area
 +		if (!strcmp(classname, "misc_teleporter"))
@@ -180,7 +204,7 @@ index 0124bfd..d977fea 100644
  		if (!strcmp(classname, "trigger_multiple"))
  		{
  			AAS_ValueForBSPEpairKey(ent, "model", model, MAX_EPAIRKEY);
-@@ -2900,7 +3016,7 @@ void AAS_Reachability_Teleport(void)
+@@ -2900,7 +3040,7 @@ void AAS_Reachability_Teleport(void)
  		for (link = areas; link; link = link->next_area)
  		{
  			//if (!AAS_AreaGrounded(link->areanum)) continue;
@@ -189,7 +213,338 @@ index 0124bfd..d977fea 100644
  			//
  			area1num = link->areanum;
  			//create a new reachability link
-@@ -3494,7 +3610,7 @@ void AAS_Reachability_JumpPad(void)
+@@ -3478,6 +3618,330 @@ void AAS_Reachability_FuncBobbing(void)
+ 		} //end for
+ 	} //end for
+ } //end of the function AAS_Reachability_FuncBobbing
++#ifdef EIN
++//===========================================================================
++// Quake's and Quake II's trains (func_train) carry a player as Quake III's
++// func_bobbing does. A train runs along its chain of path_corners, the mins
++// of its model at each corner, and stops a while at those with a wait: a
++// bot rides it from one such stop to the others it comes to, as it rides a
++// func_bobbing (TRAVEL_FUNCBOB with FUNCBOB_TRAIN in the spawnflags of the
++// face number), waiting beside the stop, stepping on, and stepping off at
++// the other. The edge number holds the two stops, whose origins of the
++// train aas_trainstops keeps.
++//===========================================================================
++#define MAX_TRAINSTOPS		1024
++#define MAX_TRAINCORNERS	64
++
++static vec3_t aas_trainstops[MAX_TRAINSTOPS];
++static int aas_numtrainstops;
++
++int AAS_TrainStops(int edgenum, vec3_t start, vec3_t end)
++{
++	int from, to;
++
++	from = (edgenum >> 16) & 0x0000FFFF;
++	to = edgenum & 0x0000FFFF;
++	if (from >= aas_numtrainstops || to >= aas_numtrainstops) return qfalse;
++	VectorCopy(aas_trainstops[from], start);
++	VectorCopy(aas_trainstops[to], end);
++	return qtrue;
++} //end of the function AAS_TrainStops
++//===========================================================================
++// the entity named `targetname`, the first of them as the game picks it
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++static int AAS_TargetEntity(char *targetname, char *classname)
++{
++	int ent;
++	char value[MAX_EPAIRKEY];
++
++	for (ent = AAS_NextBSPEntity(0); ent; ent = AAS_NextBSPEntity(ent))
++	{
++		if (!AAS_ValueForBSPEpairKey(ent, "targetname", value, MAX_EPAIRKEY)) continue;
++		if (strcmp(value, targetname)) continue;
++		if (classname)
++		{
++			if (!AAS_ValueForBSPEpairKey(ent, "classname", value, MAX_EPAIRKEY)) continue;
++			if (strcmp(value, classname)) continue;
++		} //end if
++		return ent;
++	} //end for
++	return 0;
++} //end of the function AAS_TargetEntity
++//===========================================================================
++// a train runs from the start when it starts on, when nothing triggers it,
++// or when what does is a trigger_always; others wait for a button or a
++// trigger, which the bots know nothing of
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++static int AAS_TrainRuns(int train, int spawnflags)
++{
++	int ent;
++	char targetname[MAX_EPAIRKEY], value[MAX_EPAIRKEY];
++
++	//TRAIN_START_ON
++	if (spawnflags & 1) return qtrue;
++	if (!AAS_ValueForBSPEpairKey(train, "targetname", targetname, MAX_EPAIRKEY)) return qtrue;
++	for (ent = AAS_NextBSPEntity(0); ent; ent = AAS_NextBSPEntity(ent))
++	{
++		if (!AAS_ValueForBSPEpairKey(ent, "target", value, MAX_EPAIRKEY)) continue;
++		if (strcmp(value, targetname)) continue;
++		if (!AAS_ValueForBSPEpairKey(ent, "classname", value, MAX_EPAIRKEY)) continue;
++		if (!strcmp(value, "trigger_always")) return qtrue;
++	} //end for
++	return qfalse;
++} //end of the function AAS_TrainRuns
++//===========================================================================
++// the top of a train of `size` whose mins are at `corner`, at the height of
++// the origin of a player standing on it
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++static void AAS_TrainTop(vec3_t corner, vec3_t size, float height, vec3_t *verts, aas_plane_t *plane)
++{
++	int i;
++
++	for (i = 0; i < 4; i++)
++	{
++		VectorCopy(corner, verts[i]);
++		verts[i][2] += size[2] + height;
++	} //end for
++	verts[0][0] += size[0];
++	verts[0][1] += size[1];
++	verts[1][0] += size[0];
++	verts[3][1] += size[1];
++	plane->dist = verts[0][2];
++	VectorSet(plane->normal, 0, 0, 1);
++} //end of the function AAS_TrainTop
++//===========================================================================
++// a place beside the train of `size` whose mins are at `corner`, clear of
++// it, for a bot to wait at or step off to: the first, every few units, out
++// from the train's middle `middle` through `point`, walked to without a wall
++// or a ledge in the way. Returns the area it is in.
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++static int AAS_BesideTrain(vec3_t point, vec3_t middle, vec3_t corner, vec3_t size, vec3_t out)
++{
++	int i, dist, areanum;
++	vec3_t dir, start, end, bboxmins, bboxmaxs;
++	aas_trace_t trace;
++
++	AAS_PresenceTypeBoundingBox(PRESENCE_NORMAL, bboxmins, bboxmaxs);
++	VectorSubtract(point, middle, dir);
++	dir[2] = 0;
++	VectorNormalize(dir);
++	VectorCopy(point, start);
++	start[2] += 1;
++	for (dist = 0; dist <= 64; dist += 4)
++	{
++		VectorMA(start, dist, dir, end);
++		for (i = 0; i < 2; i++)
++		{
++			if (end[i] + bboxmaxs[i] < corner[i] - 2) break;
++			if (end[i] + bboxmins[i] > corner[i] + size[i] + 2) break;
++		} //end for
++		if (i < 2) break;
++	} //end for
++	if (dist > 64) return 0;
++	trace = AAS_TraceClientBBox(start, end, PRESENCE_NORMAL, -1);
++	if (trace.startsolid || trace.fraction < 1) return 0;
++	areanum = AAS_PointAreaNum(end);
++	if (!areanum || !AAS_AreaGrounded(areanum)) return 0;
++	VectorCopy(end, out);
++	return areanum;
++} //end of the function AAS_BesideTrain
++//===========================================================================
++// rides on the train of `modelnum` from the areas beside its top where its
++// mins are at `from`, stop `fromstop`, to those beside it where they are at
++// `to`, stop `tostop`
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++static void AAS_TrainRides(int ent, int modelnum, vec3_t from, int fromstop, vec3_t to, int tostop,
++								vec3_t size, float height, float ridetime)
++{
++	int startarea, endarea, edgenum;
++	vec3_t startverts[4], endverts[4], frommiddle, tomiddle, start, end;
++	aas_plane_t startplane, endplane;
++	aas_lreachability_t *startreach, *endreach, *nextstartreach, *nextendreach, *lreach;
++	aas_lreachability_t *firststartreach, *firstendreach;
++
++	AAS_TrainTop(from, size, height, startverts, &startplane);
++	AAS_TrainTop(to, size, height, endverts, &endplane);
++	//room to stand on the train at both stops
++	VectorMA(from, 0.5, size, frommiddle);
++	frommiddle[2] = startplane.dist;
++	if (!AAS_PointAreaNum(frommiddle)) return;
++	VectorMA(to, 0.5, size, tomiddle);
++	tomiddle[2] = endplane.dist;
++	if (!AAS_PointAreaNum(tomiddle)) return;
++	edgenum = (fromstop << 16) | tostop;
++	//
++	firststartreach = AAS_FindFaceReachabilities(startverts, 4, &startplane, qtrue);
++	firstendreach = AAS_FindFaceReachabilities(endverts, 4, &endplane, qfalse);
++	for (startreach = firststartreach; startreach; startreach = startreach->next)
++	{
++		startarea = AAS_BesideTrain(startreach->start, frommiddle, from, size, start);
++		if (!startarea) continue;
++		for (endreach = firstendreach; endreach; endreach = endreach->next)
++		{
++			endarea = AAS_BesideTrain(endreach->end, tomiddle, to, size, end);
++			if (!endarea || endarea == startarea) continue;
++			//one ride from an area to another
++			for (lreach = areareachability[startarea]; lreach; lreach = lreach->next)
++			{
++				if (lreach->areanum != endarea) continue;
++				if ((lreach->traveltype & TRAVELTYPE_MASK) != TRAVEL_FUNCBOB) continue;
++				if (lreach->edgenum == edgenum && (lreach->facenum & 0x0000FFFF) == modelnum) break;
++			} //end for
++			if (lreach) continue;
++			//
++			lreach = AAS_AllocReachability();
++			if (!lreach) break;
++			lreach->areanum = endarea;
++			lreach->facenum = (FUNCBOB_TRAIN << 16) | modelnum;
++			lreach->edgenum = edgenum;
++			VectorCopy(start, lreach->start);
++			VectorCopy(end, lreach->end);
++			lreach->traveltype = TRAVEL_FUNCBOB;
++			lreach->traveltype |= AAS_TravelFlagsForTeam(ent);
++			lreach->traveltime = aassettings.rs_funcbob + ridetime * 100;
++			reach_funcbob++;
++			lreach->next = areareachability[startarea];
++			areareachability[startarea] = lreach;
++		} //end for
++	} //end for
++	for (startreach = firststartreach; startreach; startreach = nextstartreach)
++	{
++		nextstartreach = startreach->next;
++		AAS_FreeReachability(startreach);
++	} //end for
++	for (endreach = firstendreach; endreach; endreach = nextendreach)
++	{
++		nextendreach = endreach->next;
++		AAS_FreeReachability(endreach);
++	} //end for
++} //end of the function AAS_TrainRides
++//===========================================================================
++//
++// Parameter:			-
++// Returns:				-
++// Changes Globals:		-
++//===========================================================================
++void AAS_Reachability_Train(void)
++{
++	int ent, corner, spawnflags, modelnum, numcorners, loopstart, i, j, k, n;
++	int cornerents[MAX_TRAINCORNERS], teleport[MAX_TRAINCORNERS], stopnum[MAX_TRAINCORNERS];
++	char classname[MAX_EPAIRKEY], model[MAX_EPAIRKEY], target[MAX_EPAIRKEY];
++	float speed, height, ridetime, wait[MAX_TRAINCORNERS];
++	vec3_t corners[MAX_TRAINCORNERS], mins, maxs, size, bboxmins, bboxmaxs, dir;
++
++	aas_numtrainstops = 0;
++	AAS_PresenceTypeBoundingBox(PRESENCE_NORMAL, bboxmins, bboxmaxs);
++	height = -bboxmins[2];
++	for (ent = AAS_NextBSPEntity(0); ent; ent = AAS_NextBSPEntity(ent))
++	{
++		if (!AAS_ValueForBSPEpairKey(ent, "classname", classname, MAX_EPAIRKEY)) continue;
++		if (strcmp(classname, "func_train")) continue;
++		if (!AAS_EntityInGame(ent)) continue;
++		spawnflags = 0;
++		AAS_IntForBSPEpairKey(ent, "spawnflags", &spawnflags);
++		if (!AAS_TrainRuns(ent, spawnflags)) continue;
++		if (!AAS_ValueForBSPEpairKey(ent, "model", model, MAX_EPAIRKEY)) continue;
++		modelnum = atoi(model+1);
++		if (modelnum <= 0) continue;
++		AAS_BSPModelMinsMaxsOrigin(modelnum, vec3_origin, mins, maxs, NULL);
++		VectorSubtract(maxs, mins, size);
++		//a train the game has none of
++		if (size[0] <= 0 || size[1] <= 0) continue;
++		speed = 0;
++		AAS_FloatForBSPEpairKey(ent, "speed", &speed);
++		if (speed <= 0) speed = 100;
++		//its corners, from the first, where it begins, up to the end of the
++		//chain or the corner it comes back to
++		numcorners = 0;
++		loopstart = -1;
++		if (!AAS_ValueForBSPEpairKey(ent, "target", target, MAX_EPAIRKEY)) continue;
++		while (numcorners < MAX_TRAINCORNERS)
++		{
++			corner = AAS_TargetEntity(target, NULL);
++			if (!corner) break;
++			for (i = 0; i < numcorners; i++)
++			{
++				if (cornerents[i] == corner) break;
++			} //end for
++			if (i < numcorners)
++			{
++				loopstart = i;
++				break;
++			} //end if
++			cornerents[numcorners] = corner;
++			VectorClear(corners[numcorners]);
++			AAS_VectorForBSPEpairKey(corner, "origin", corners[numcorners]);
++			wait[numcorners] = 0;
++			AAS_FloatForBSPEpairKey(corner, "wait", &wait[numcorners]);
++			teleport[numcorners] = 0;
++			AAS_IntForBSPEpairKey(corner, "spawnflags", &teleport[numcorners]);
++			teleport[numcorners] &= 1;
++			stopnum[numcorners] = -1;
++			numcorners++;
++			if (!AAS_ValueForBSPEpairKey(corner, "target", target, MAX_EPAIRKEY)) break;
++		} //end while
++		//a train that comes back runs for good: from each corner it waits at
++		//long enough to step on as it goes round, ride to those it waits at
++		//or stays at after
++		if (loopstart < 0) continue;
++		for (i = loopstart; i < numcorners; i++)
++		{
++			if (teleport[i] || wait[i] < 0.5) continue;
++			ridetime = 0;
++			k = i;
++			for (n = 0; n < numcorners; n++)
++			{
++				j = k + 1;
++				if (j >= numcorners) j = loopstart;
++				//a teleporting corner is jumped to
++				if (!teleport[j])
++				{
++					VectorSubtract(corners[j], corners[k], dir);
++					ridetime += VectorLength(dir) / speed;
++				} //end if
++				k = j;
++				if (k == i) break;
++				if (teleport[k] || !wait[k]) continue;
++				if (aas_numtrainstops + 2 > MAX_TRAINSTOPS) break;
++				if (stopnum[i] < 0)
++				{
++					stopnum[i] = aas_numtrainstops++;
++					VectorSubtract(corners[i], mins, aas_trainstops[stopnum[i]]);
++				} //end if
++				if (stopnum[k] < 0)
++				{
++					stopnum[k] = aas_numtrainstops++;
++					VectorSubtract(corners[k], mins, aas_trainstops[stopnum[k]]);
++				} //end if
++				AAS_TrainRides(ent, modelnum, corners[i], stopnum[i], corners[k], stopnum[k], size, height, ridetime);
++				//it stays at a corner whose wait is -1 till triggered again
++				if (wait[k] < 0) break;
++				ridetime += wait[k];
++			} //end for
++		} //end for
++	} //end for
++} //end of the function AAS_Reachability_Train
++#endif //EIN
+ //===========================================================================
+ //
+ // Parameter:			-
+@@ -3494,7 +3958,7 @@ void AAS_Reachability_JumpPad(void)
  	aas_face_t *face2;
  	aas_area_t *area2;
  	aas_lreachability_t *lreach;
@@ -198,7 +553,7 @@ index 0124bfd..d977fea 100644
  	vec3_t velocity, absmins, absmaxs;
  	//vec3_t origin, ent2origin, angles, teststart;
  	aas_clientmove_t move;
-@@ -3513,7 +3629,12 @@ void AAS_Reachability_JumpPad(void)
+@@ -3513,7 +3977,12 @@ void AAS_Reachability_JumpPad(void)
  		if (!AAS_ValueForBSPEpairKey(ent, "classname", classname, MAX_EPAIRKEY)) continue;
  		if (strcmp(classname, "trigger_push")) continue;
  		//
@@ -211,7 +566,7 @@ index 0124bfd..d977fea 100644
  		/*
  		//
  		AAS_FloatForBSPEpairKey(ent, "speed", &speed);
-@@ -3617,7 +3738,7 @@ void AAS_Reachability_JumpPad(void)
+@@ -3617,7 +4086,7 @@ void AAS_Reachability_JumpPad(void)
  			area2num = 0;
  			for (i = 0; i < 20; i++)
  			{
@@ -220,7 +575,7 @@ index 0124bfd..d977fea 100644
  										velocity, cmdmove, 0, 30, 0.1f,
  										SE_HITGROUND|SE_ENTERWATER|SE_ENTERSLIME|
  										SE_ENTERLAVA|SE_HITGROUNDDAMAGE|SE_TOUCHJUMPPAD|SE_TOUCHTELEPORTER, 0, bot_visualizejumppads);
-@@ -3628,7 +3749,7 @@ void AAS_Reachability_JumpPad(void)
+@@ -3628,7 +4097,7 @@ void AAS_Reachability_JumpPad(void)
  					if (link->areanum == area2num) break;
  				} //end if
  				if (!link) break;
@@ -229,7 +584,7 @@ index 0124bfd..d977fea 100644
  				VectorCopy(move.velocity, velocity);
  			} //end for
  			if (area2num && i < 20)
-@@ -3706,11 +3827,11 @@ void AAS_Reachability_JumpPad(void)
+@@ -3706,11 +4175,11 @@ void AAS_Reachability_JumpPad(void)
  				zvel = velocity[2];
  				//get the horizontal speed for the jump, if it isn't possible to calculate this
  				//speed
@@ -243,7 +598,7 @@ index 0124bfd..d977fea 100644
  					dir[2] = 0;
  					//hordist = VectorNormalize(dir);
  					//if (hordist < 1.6 * facecenter[2] - areastart[2])
-@@ -3718,7 +3839,7 @@ void AAS_Reachability_JumpPad(void)
+@@ -3718,7 +4187,7 @@ void AAS_Reachability_JumpPad(void)
  						//get command movement
  						VectorScale(dir, speed, cmdmove);
  						//
@@ -252,7 +607,7 @@ index 0124bfd..d977fea 100644
  													velocity, cmdmove, 30, 30, 0.1f,
  													SE_ENTERWATER|SE_ENTERSLIME|
  													SE_ENTERLAVA|SE_HITGROUNDDAMAGE|
-@@ -3732,6 +3853,11 @@ void AAS_Reachability_JumpPad(void)
+@@ -3732,6 +4201,11 @@ void AAS_Reachability_JumpPad(void)
  							//never go back to the same jumppad
  							for (link = areas; link; link = link->next_area)
  							{
@@ -264,6 +619,36 @@ index 0124bfd..d977fea 100644
  								if (link->areanum == move.endarea) break;
  							}
  							if (!link)
+@@ -4459,6 +4933,10 @@ int AAS_ContinueInitReachability(float time)
+ 		AAS_Reachability_Elevator();
+ 		//create func_bobbing reachabilities
+ 		AAS_Reachability_FuncBobbing();
++#ifdef EIN
++		//create func_train reachabilities
++		AAS_Reachability_Train();
++#endif
+ 		//
+ #ifdef DEBUG
+ 		botimport.Print(PRT_MESSAGE, "%6d reach swim\n", reach_swim);
+diff --git a/code/botlib/be_aas_reach.h b/code/botlib/be_aas_reach.h
+index 0ab8740..09fe864 100644
+--- a/code/botlib/be_aas_reach.h
++++ b/code/botlib/be_aas_reach.h
+@@ -46,6 +46,14 @@ int AAS_BestReachableArea(vec3_t origin, vec3_t mins, vec3_t maxs, vec3_t goalor
+ int AAS_BestReachableFromJumpPadArea(vec3_t origin, vec3_t mins, vec3_t maxs);
+ //returns the next reachability using the given model
+ int AAS_NextModelReachability(int num, int modelnum);
++#ifdef EIN
++//the spawnflag of a TRAVEL_FUNCBOB reachability's face number that says it
++//rides a func_train, from one of its stops to another
++#define FUNCBOB_TRAIN		0x4000
++//the origins of the train at the stops a func_train reachability's edge
++//number holds
++int AAS_TrainStops(int edgenum, vec3_t start, vec3_t end);
++#endif
+ //returns the total area of the ground faces of the given area
+ float AAS_AreaGroundFaceArea(int areanum);
+ //returns true if the area is crouch only
 diff --git a/code/botlib/be_aas_sample.c b/code/botlib/be_aas_sample.c
 index 9ca18f4..21be21e 100644
 --- a/code/botlib/be_aas_sample.c
@@ -323,10 +708,41 @@ index 591ca37..c6f01ce 100644
  	synonyms = BotLoadSynonyms(file);
  	file = LibVarString("rndfile", "rnd.c");
 diff --git a/code/botlib/be_ai_move.c b/code/botlib/be_ai_move.c
-index 814089f..cb311e5 100644
+index 814089f..f404f3f 100644
 --- a/code/botlib/be_ai_move.c
 +++ b/code/botlib/be_ai_move.c
-@@ -2890,6 +2890,11 @@ bot_moveresult_t BotFinishTravel_JumpPad(bot_movestate_t *ms, aas_reachability_t
+@@ -528,7 +528,12 @@ void BotSetBrushModelTypes(void)
+ 			continue;
+ 		} //end if
+ 
++#ifdef EIN
++		//Quake's and Quake II's trains are ridden as a func_bobbing
++		if (!Q_stricmp(classname, "func_bobbing") || !Q_stricmp(classname, "func_train"))
++#else
+ 		if (!Q_stricmp(classname, "func_bobbing"))
++#endif
+ 			modeltypes[modelnum] = MODELTYPE_FUNC_BOB;
+ 		else if (!Q_stricmp(classname, "func_plat"))
+ 			modeltypes[modelnum] = MODELTYPE_FUNC_PLAT;
+@@ -2240,6 +2245,17 @@ void BotFuncBobStartEnd(aas_reachability_t *reach, vec3_t start, vec3_t end, vec
+ 	VectorCopy(mid, start);
+ 	VectorCopy(mid, end);
+ 	spawnflags = reach->facenum >> 16;
++#ifdef EIN
++	//a train's middle at the stops it is ridden from and to, and now
++	if (spawnflags & FUNCBOB_TRAIN)
++	{
++		AAS_TrainStops(reach->edgenum, start, end);
++		VectorAdd(start, mid, start);
++		VectorAdd(end, mid, end);
++		VectorAdd(origin, mid, origin);
++		return;
++	} //end if
++#endif
+ 	num0 = reach->edgenum >> 16;
+ 	if (num0 > 0x00007FFF) num0 |= 0xFFFF0000;
+ 	num1 = reach->edgenum & 0x0000FFFF;
+@@ -2890,6 +2906,11 @@ bot_moveresult_t BotFinishTravel_JumpPad(bot_movestate_t *ms, aas_reachability_t
  	vec3_t hordir;
  	bot_moveresult_t_cleared( result );
  
