@@ -64,7 +64,7 @@ archive.
 
 ## Install
 
-It needs EiN's games module (`games`, 0.2.1-dev.14 or later). As an administrator, open
+It needs EiN's games module (`games`, 0.3.0-dev.1 or later). As an administrator, open
 **Settings → Modules**, choose **Install**, and give
 `https://github.com/mattiasrunge/ein-module-quake` under **From a repository**.
 
